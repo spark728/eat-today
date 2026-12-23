@@ -1448,10 +1448,20 @@ function openOn(s, day) {
   if (!ok.length || own.some(p => !p.open)) return null;
   return (own.length ? own : ok.filter(p => !p.days)).flatMap(p => p.open); // 有寫星期但沒寫到這天，就是沒開
 }
+/* 查到的臨時公休，日期過了就可以刪掉 */
+const DAY_OFF = {
+  "2026-12-25": ["皇牌正港味餐廳", "鳥鳴子雞白湯ラーメン", "甘泉魚麵 三峽北大店", "蕉ㄚ吐司"],
+  "2026-12-26": ["蕉ㄚ吐司"],
+  "2027-01-01": ["鳥鳴子雞白湯ラーメン"]
+};
+function openToday(s) {
+  const d = new Date(), key = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+  return DAY_OFF[key]?.includes(s.name) ? [] : openOn(s, d.getDay());
+}
 const hm = m => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 const openText = o => !o.length ? "公休" : o.map(([a, b]) => b - a > 1440 ? "24 小時" : hm(a) + "–" + hm(b)).join("、");
 const timeHTML = t => esc(t).replace(/\d\d:\d\d–\d\d:\d\d/g, '<span class="nb">$&</span>'); // 避免從一段時間的中間換行
-const todayText = s => { const o = openOn(s, new Date().getDay()); return o ? "今天" + (o.length ? " " : "") + openText(o) : ""; };
+const todayText = s => { const o = openToday(s); return o ? "今天" + (o.length ? " " : "") + openText(o) : ""; };
 /* 把星期合併成「週一至週五」「週六、週日」，d 依週一到週日排列 */
 function daysText(d) {
   const out = [], at = i => (d[i] + 6) % 7;
@@ -1474,7 +1484,7 @@ const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMin
 const nowMeal = (t = nowMin()) => t < toMin(BREAKFAST_FROM) || t >= toMin(DINNER_FROM) ? 2 : t < toMin(LUNCH_FROM) ? 0 : 1;
 const isLate = (t = nowMin()) => t >= toMin(LATE_FROM) || t < toMin(BREAKFAST_FROM);
 function fitsSlot(s, slot = S.slot) {
-  const day = new Date().getDay(), open = openOn(s, day);
+  const day = new Date().getDay(), open = openToday(s);
   if (slot === "now") {
     const t = nowMin(), at = t + mins(walk(s)), meal = nowMeal(t);
     const on = (list, x) => !!list?.some(([a, b]) => x >= a && x + STAY <= b);
@@ -1752,7 +1762,7 @@ async function copy(text) {
   document.body.append(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok;
 }
 async function share(s) {
-  const o = openOn(s, new Date().getDay()), url = shareURL(s);
+  const o = openToday(s), url = shareURL(s);
   const text = `今天吃「${s.name}」` + (o?.length ? "\n營業時間 " + openText(o) : "");
   if (navigator.share && matchMedia("(pointer:coarse)").matches) { // 手機開系統的分享選單，可以直接選 LINE
     try { return await navigator.share({title: "今天吃什麼", text, url}); }
