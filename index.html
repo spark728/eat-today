@@ -1976,7 +1976,7 @@ function render() {
   const h = recentIds().map(id => S.stores.find(s => s.id === id)?.name).filter(Boolean).reverse();
   $("hist").textContent = h.length ? "最近抽過：" + h.join("、") : "";
   showNone(n);
-  renderList();
+  if (document.body.dataset.view === "stores") renderList(); // 管理清單有 200 列，看不到的時候不用每次重畫，切過去時再畫
   EXT.render.forEach(f => f(E));
 }
 function showNone(n) {
@@ -2118,6 +2118,7 @@ $("wheel").onclick = () => { if (phase === "run") stop(); else if (phase === "id
 function view(v) {
   VIEWS.forEach(k => $("v-" + k).hidden = k !== v);
   document.body.dataset.view = v; $("panel").scrollTop = 0;
+  if (v === "stores") renderList();
   if (v !== "edit" && draft) { draft.remove(); draft = null; }
   if (v !== "result") document.body.classList.remove("won");
   if (v !== "near") nearLayer.clearLayers();
