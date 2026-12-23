@@ -839,6 +839,23 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .gbar{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));background:var(--sun);padding:10px 0 calc(14px + env(safe-area-inset-bottom));margin-top:4px} /* 類別多的時候，按鈕留在畫面下方 */
 @media(max-width:819px){[data-view=group] .panel{flex-basis:66%}}
 @media(min-width:820px){.gbar{bottom:-24px;padding-bottom:20px}}
+<style>/* 紀錄與收藏（討論串「加入收藏與用餐紀錄」） */
+@media(max-width:819px){[data-view=rec] .panel{flex-basis:66%}}
+.btn.rec-eat{flex:1 1 auto;font-weight:700;background:var(--ink);color:#fff}
+.btn.rec-eat:hover{background:#45295c}
+.btn.rec-eat[aria-pressed=true],.btn.rec-eat[aria-pressed=true]:hover{background:var(--sun2);color:var(--ink)}
+.rec-acts{margin-top:8px}
+.rec-acts [data-rec=skip]{margin-left:auto}
+.rec-acts .btn[aria-pressed=true],.rec-pop .btn[aria-pressed=true]{background:var(--sun2)}
+.rec-pop .btn{min-height:38px;padding:5px 11px;font-size:15px}
+.rec-link{border:0;background:none;padding:0;font-weight:700;text-decoration:underline}
+#recNote{flex:1 1 100%}
+#slot-foot:not(.row) #toRec{margin:8px 0 4px}
+#recBody .lab{margin:16px 0 -8px}
+#recBody .lab small{font-weight:400;font-size:14px}
+#recBody .empty{margin:14px 0 0}
+#recBody .sub{margin-top:12px}
+#recBody li .btn{flex:none;white-space:nowrap}
 </style>
 </head>
 <body data-view="draw">
@@ -2487,6 +2504,272 @@ $("ver").textContent = "版本 " + VERSION;
 /* ===== 菜單：結果卡上方的預算摘要（「補上店家菜單資訊」串） ===== */
 EXT.card.push(s => ({info: menuFit(s)}));
 
+/* ===== 紀錄、收藏、略過與排除（討論串「加入收藏與用餐紀錄」）=====
+   都存在 S 裡，和店家、設定共用同一個 localStorage 鍵，不動既有欄位：
+   S.eaten   按「就吃這家」的用餐紀錄 [{id, name, cat, t}]，t 是毫秒時間，新的在後面；和 S.hist（只是抽到）分開
+   S.favs    收藏 [{id, name}]
+   S.ban     長期排除 [{id, name}]
+   S.skipDay 今天略過 {d: "2026-12-23", ids: []}，早上換日後自動清空
+   紀錄裡留著店名，店家被刪除或 id 變了還認得出來。
+   給其他功能用的：recEatenIds(days)、recBlocked(id)、recIsFav(id)、recRestore(ids)、drawIndex(pool) */
+const REC_MAX = 300;        // 用餐紀錄最多留幾筆
+const REC_LIST = 2000;      // 收藏、排除名單的上限，只是擋壞掉的資料
+const REC_SAME = 4 * 36e5;  // 同一家在這段時間內只記一次，再按一次是取消
+const REC_AGAIN = 30 * 6e4; // 這段時間內再抽，有別家可選就不會連續抽到同一家
+const recDay = (t = Date.now()) => { const d = new Date(t - toMin(BREAKFAST_FROM) * 6e4); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); }; // 宵夜算前一天
+const recUniq = a => { const had = new Set(); return a.filter(e => !had.has(e.id) && had.add(e.id)); };
+/* 從存檔的物件讀出這四個欄位。舊版存的資料沒有這些欄位；內容不對的就丟掉，其他欄位都不碰 */
+function recRead(o) {
+  const now = Date.now(), list = v => recUniq((Array.isArray(v) ? v : []).filter(e => e && typeof e.id === "string" && e.id).map(e => ({...e, name: String(e.name ?? "")})));
+  const eaten = (Array.isArray(o.eaten) ? o.eaten : []).filter(e => e && typeof e.id === "string" && e.id && Number.isFinite(e.t) && Math.abs(e.t) < 8.64e15)
+    .map(e => ({...e, name: String(e.name ?? ""), t: Math.min(e.t, now)})).sort((a, b) => a.t - b.t).slice(-REC_MAX); // 時間在未來的當成現在
+  const day = o.skipDay && o.skipDay.d === recDay() && Array.isArray(o.skipDay.ids) ? [...new Set(o.skipDay.ids.filter(i => typeof i === "string" && i))].slice(-REC_LIST) : [];
+  return {eaten, favs: list(o.favs).slice(-REC_LIST), ban: list(o.ban).slice(-REC_LIST), skipDay: {d: recDay(), ids: day}};
+}
+Object.assign(S, recRead(S));
+/* 另一個分頁存檔時，把那邊的紀錄接過來，這個分頁之後存檔才不會把它蓋掉。只換這四個欄位，不存檔也不重算候選，兩個分頁才不會互相觸發 */
+addEventListener("storage", e => {
+  if (e.key !== KEY || !e.newValue) return;
+  let o; try { o = JSON.parse(e.newValue); } catch (x) { return; }
+  if (!o || typeof o !== "object") return;
+  if (!["eaten", "favs", "ban", "skipDay"].some(k => k in o)) { // 還開著的舊版頁面存的檔沒有這些欄位，幫它補回去
+    try { localStorage.setItem(KEY, JSON.stringify({...o, eaten: S.eaten, favs: S.favs, ban: S.ban, skipDay: S.skipDay})); } catch (x) {}
+    return;
+  }
+  Object.assign(S, recRead(o)); recPaint();
+});
+const recStore = id => S.stores.find(s => s.id === id);
+const recIsFav = id => S.favs.some(e => e.id === id);
+const recBanned = id => S.ban.some(e => e.id === id);
+const recSkipped = id => S.skipDay.ids.includes(id);
+const recBlocked = id => recSkipped(id) || recBanned(id);
+/* 近幾天按過「就吃這家」的店家 id，給「想吃點新的」這類條件用 */
+const recEatenIds = (days = 7) => [...new Set(S.eaten.filter(e => Date.now() - e.t < days * 864e5).map(e => e.id))];
+/* 這一餐已經記過這家的那筆紀錄 */
+const recAte = id => [...S.eaten].reverse().find(e => e.id === id && Date.now() - e.t < REC_SAME);
+/* 只更新這一節自己的畫面：首頁的說明、紀錄畫面、結果卡上的按鈕 */
+let recCard = null; // 重畫目前結果卡按鈕狀態的函式
+function recPaint() { recNote(); const v = document.body.dataset.view; if (v === "rec") recRender(); else if (v === "result") recCard?.(); }
+/* 改了名單之後重畫；結果卡還開著或正在抽的時候只存檔，免得打斷畫面 */
+const recRefresh = () => { if (phase === "idle" && document.body.dataset.view !== "result") render(); else { save(); recPaint(); } };
+
+/* 今天略過和長期排除的店不列入候選；要算「如果放回來有幾家」時用 eligible({noBlock: true}) */
+EXT.filter.push((s, c) => c.noBlock || !recBlocked(s.id));
+
+/* 均勻抽出一家，回傳在 pool 裡的位置。剛抽到的那家如果還有別家可選就先避開，重抽才不會連續兩次都是它；其餘每一家機率相同 */
+let recLast = null; // 上一次抽到的店 {id, t}
+drawIndex = pool => {
+  const no = pool.length > 1 && recLast && Date.now() - recLast.t < REC_AGAIN ? recLast.id : null;
+  const c = pool.map((_, i) => i).filter(i => pool[i].id !== no);
+  return c.length ? c[rnd(c.length)] : pool.length ? rnd(pool.length) : -1;
+};
+
+function recSet(key, s, on) { // key 是 "favs" 或 "ban"
+  S[key] = S[key].filter(e => e.id !== s.id);
+  if (on) S[key].push({id: s.id, name: s.name});
+}
+/* 把略過和排除的店放回來；不給 ids 就全部放回。回傳一個可以反悔的函式 */
+function recRestore(ids) {
+  const hit = id => !ids || ids.includes(id), ban = S.ban.filter(e => hit(e.id)), day = S.skipDay.ids.filter(hit), d = S.skipDay.d;
+  S.ban = S.ban.filter(e => !hit(e.id)); S.skipDay.ids = S.skipDay.ids.filter(id => !hit(id));
+  recRefresh();
+  return () => {
+    for (const e of ban) if (!recBanned(e.id)) S.ban.push(e);
+    if (S.skipDay.d === d) for (const id of day) if (!recSkipped(id)) S.skipDay.ids.push(id);
+    recRefresh();
+  };
+}
+const recRestoreAll = () => recRestore();
+function recPutBack(ids, text) { toast(text, "取消", recRestore(ids)); } // 放回來並提示，按取消就恢復原本的名單
+/* 零候選而且是被略過或排除擋住時，多給放回來的選項：今天略過的和長期排除的分開，免得順手把長期排除也放回來。第三項是可以當說明的一句話 */
+const recHeld = () => eligible({noBlock: true}).filter(s => recBlocked(s.id));
+EXT.none.push(() => {
+  const B = recHeld(), day = B.filter(s => recSkipped(s.id)), ban = B.filter(s => !recSkipped(s.id)), ids = a => a.map(s => s.id), why = `符合條件的 ${B.length} 家被你略過或排除了。`;
+  return [day.length && [`放回今天略過的 ${day.length} 家`, () => recPutBack(ids(day), `今天略過的 ${day.length} 家放回來了`), why],
+    ban.length && [`放回長期排除的 ${ban.length} 家`, () => recPutBack(ids(ban), `長期排除的 ${ban.length} 家放回來了`), why]].filter(Boolean);
+});
+/* showNone 不一定會用上面那句說明，所以畫完之後自己補上原因，並把放回來的按鈕排到最前面 */
+EXT.render.push(E => {
+  const box = $("none"); if (E.length || box.hidden) return;
+  const n = recHeld().length, p = box.querySelector("p"), ul = box.querySelector("ul"); if (!n) return;
+  if (p) p.textContent = `符合條件的 ${n} 家被你略過或排除了。`;
+  if (ul) ul.hidden = true; // 多人聚餐的「卡在誰的條件」這時不成立
+  const mine = [...box.querySelectorAll("button")].filter(b => /^放回(今天略過|長期排除)的/.test(b.textContent));
+  if (mine.length) mine[0].parentNode.prepend(...mine);
+});
+/* 店家換了 id（修改內建店家、個人版本併回內建）時，紀錄跟著走；S.hist 由 moveId 自己處理 */
+EXT.move.push((from, to, name) => {
+  for (const e of [...S.favs, ...S.ban, ...S.eaten]) if (e.id === from) { e.id = to; if (name) e.name = name; }
+  S.skipDay.ids = S.skipDay.ids.map(i => i === from ? to : i);
+  if (recLast?.id === from) recLast.id = to;
+});
+/* 每次重畫前整理一次 */
+let recPrev = null; // 上一次整理時的店家 id → 店名
+EXT.sync.push(() => {
+  if (S.skipDay.d !== recDay()) S.skipDay = {d: recDay(), ids: []};
+  const now = new Map(S.stores.map(s => [s.id, s])), gone = new Map(); // gone：紀錄裡有、清單裡不見了的 id → 店名
+  for (const e of [...S.favs, ...S.ban, ...S.eaten]) if (!now.has(e.id)) gone.set(e.id, e.name);
+  for (const id of [...S.skipDay.ids, ...S.hist]) if (!now.has(id) && !gone.has(id)) gone.set(id, "");
+  if (gone.size) {
+    /* 有些改動會換掉 id 卻不經過 moveId：匯入時更新內建店家、還原內建店家、內建店家換了座標。找出那個 id 現在是哪一家，交給 moveId。
+       單純刪掉一家店不算：同名的另一家本來就在清單裡，不能把紀錄接到它身上 */
+    const by = new Map(); for (const s of S.stores) by.set(s.name, by.has(s.name) ? null : s); // 同名不只一家就不猜
+    for (const [id, nm] of gone) {
+      const seed = id.startsWith("s:"), name = recPrev?.get(id) ?? (seed ? id.slice(2, id.lastIndexOf("@")) : nm), s = name && by.get(name);
+      if (!s) continue;
+      const fresh = recPrev?.has(id) && !recPrev.has(s.id);     // 這次重畫才換掉的
+      const moved = seed && s.shared && !S.hidden.includes(id); // 內建店家換了座標
+      if (fresh || moved) moveId(id, s.id, s.name);
+    }
+    S.favs = recUniq(S.favs); S.ban = recUniq(S.ban); S.skipDay.ids = [...new Set(S.skipDay.ids)];
+  }
+  recPrev = new Map(S.stores.map(s => [s.id, s.name]));
+  for (const e of [...S.favs, ...S.ban, ...S.eaten]) { const s = now.get(e.id); if (s) e.name = s.name; } // 店家改名後紀錄也跟著改
+  recPaint();
+});
+function recNote() { // 首頁上說明有幾家不會抽到
+  const ids = new Set(S.stores.map(s => s.id)), day = S.skipDay.ids.filter(id => ids.has(id)).length, ban = S.ban.filter(e => ids.has(e.id)).length, note = $("recNote");
+  note.hidden = !(day + ban); if (note.hidden) return;
+  note.innerHTML = [day && `今天略過 ${day} 家`, ban && `長期排除 ${ban} 家`].filter(Boolean).join("、") + '，不會抽到。<button class="rec-link" type="button">查看或復原</button>';
+  note.lastChild.onclick = () => recOpen("block");
+}
+
+/* 結果卡：「就吃這家」是按鈕列的第一顆，收藏、今天略過、不再抽到在按鈕列下面。朋友分享來的卡不能重抽，所以沒有略過和排除 */
+EXT.card.push((s, friend) => ({
+  btn: '<button class="btn rec-eat" data-rec="eat" type="button"></button>',
+  more: `<div class="row rec-acts"><button class="btn" data-rec="fav" type="button"></button>${friend ? "" :
+    '<button class="btn" data-rec="skip" type="button" title="今天不再抽到這家，明天恢復">今天略過</button><button class="btn" data-rec="ban" type="button" title="以後都不抽這家，可以在紀錄裡復原">不再抽到</button>'}</div>`
+}));
+EXT.cardBind.push((s, friend, root) => {
+  if (!friend) recLast = {id: s.id, t: Date.now()};
+  const q = k => root.querySelector(`[data-rec=${k}]`), eat = q("eat"), fav = q("fav"); if (!eat || !fav) return;
+  eat.parentNode.prepend(eat); // 排到按鈕列最前面，鍵盤和報讀的順序也跟著畫面
+  recCard = () => {
+    const ate = !!recAte(s.id), on = recIsFav(s.id);
+    eat.textContent = ate ? "✓ 已記下這餐" : "就吃這家"; eat.setAttribute("aria-pressed", ate);
+    fav.textContent = on ? "★ 已收藏" : "☆ 收藏"; fav.setAttribute("aria-pressed", on);
+  };
+  eat.onclick = () => { recEat(s); recCard(); };
+  fav.onclick = () => { recSet("favs", s, !recIsFav(s.id)); save(); recCard(); };
+  if (!friend) { q("skip").onclick = () => recReject(s, "skip"); q("ban").onclick = () => recReject(s, "ban"); }
+  recCard();
+});
+/* 就吃這家：記下用餐決定；同一餐再按一次是取消 */
+function recEat(s) {
+  const old = recAte(s.id);
+  S.eaten = old ? S.eaten.filter(e => e !== old) : [...S.eaten, {id: s.id, name: s.name, cat: s.cat, t: Date.now()}].slice(-REC_MAX);
+  save();
+  toast(!saveOK ? "這個瀏覽器無法儲存資料，重新整理後這筆紀錄會消失" : old ? `已取消「${s.name}」的用餐紀錄` : `已記下，今天吃「${s.name}」`);
+}
+/* 今天略過或長期排除這家，然後和「再抽一次」一樣重抽。按錯了可以復原，結果卡會回來 */
+function recReject(s, kind) {
+  if (kind === "ban") recSet("ban", s, true); else if (!recSkipped(s.id)) S.skipDay.ids.push(s.id);
+  const drawn = S.hist[S.hist.length - 1] === s.id; if (drawn) S.hist.pop(); // 不想吃的不算抽過
+  toast(kind === "ban" ? `以後不會抽到「${s.name}」` : `今天不會再抽到「${s.name}」`, "復原", () => {
+    S.ban = S.ban.filter(e => e.id !== s.id); S.skipDay.ids = S.skipDay.ids.filter(i => i !== s.id);
+    if (drawn && !S.hist.includes(s.id)) S.hist = [...S.hist, s.id].slice(-10);
+    if (phase !== "idle" || !recStore(s.id)) { save(); recPaint(); toast(`已把「${s.name}」放回來`); return; } // 正在抽的時候不打斷
+    render(); showCard(s);
+    document.body.classList.add("won"); el(s.id)?.classList.add("on"); pins.get(s.id)?.setZIndexOffset(1000);
+  });
+  if (!eligible().length) passed = []; // 其他的店這一輪都跳過了，重新開始
+  start(); if (phase === "idle") fitAll(); // 沒有別家可抽時回到首頁，那裡會說明原因
+}
+/* 地圖上點開店家時也能收藏或排除，不用等抽到 */
+EXT.popup.push((s, d) => {
+  const row = document.createElement("div"); row.className = "row rec-pop";
+  row.innerHTML = '<button class="btn" type="button"></button><button class="btn" type="button"></button>';
+  const [f, b] = row.children;
+  const paint = () => {
+    f.textContent = recIsFav(s.id) ? "★ 已收藏" : "☆ 收藏"; f.setAttribute("aria-pressed", recIsFav(s.id));
+    b.textContent = recBanned(s.id) ? "已排除，復原" : recSkipped(s.id) ? "今天略過中，復原" : "不再抽到"; b.setAttribute("aria-pressed", recBlocked(s.id));
+  };
+  f.onclick = () => { recSet("favs", s, !recIsFav(s.id)); save(); paint(); recPaint(); };
+  b.onclick = () => {
+    const again = phase === "idle" && document.body.dataset.view !== "result"; // 重畫會關掉泡泡，畫完再打開
+    if (recBlocked(s.id)) recRestore([s.id]); else { recSet("ban", s, true); recRefresh(); }
+    if (again) { openStore(s); document.querySelector(".leaflet-popup .rec-pop .btn:last-child")?.focus({preventScroll: true}); } else paint();
+  };
+  paint(); d.append(row);
+});
+
+/* 紀錄畫面：吃過、收藏、不想吃三頁 */
+addView("rec", `<div class="bar"><h2>我的紀錄</h2><button class="btn" id="recBack" type="button">回到抽選</button></div>
+  <div class="row" id="recTabs"></div>
+  <div id="recBody"></div>
+  <p class="sub" id="recFoot" style="margin-top:14px"></p>`);
+slot("foot", $("hist").parentNode.lastElementChild).insertAdjacentHTML("beforeend", '<p class="sub" id="recNote" hidden></p><button class="btn lock" id="toRec" type="button">紀錄與收藏</button>'); // 說明放在看得到的地方，不跟著進階條件收起來
+let recTab = "eaten";
+const REC_TABS = [["eaten", "吃過"], ["favs", "收藏"], ["block", "不想吃"]];
+function recOpen(tab) { setMode(null); map.closePopup(); if (tab) recTab = tab; view("rec"); recRender(); }
+function recWhen(t) {
+  const d = new Date(t), n = new Date(), y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1), same = (a, b) => a.toDateString() === b.toDateString();
+  const day = same(d, n) ? "今天" : same(d, y) ? "昨天" : (d.getFullYear() === n.getFullYear() ? "" : d.getFullYear() + "/") + `${d.getMonth() + 1}/${d.getDate()}（${DAYS[d.getDay()]}）`;
+  return day + " " + hm(d.getHours() * 60 + d.getMinutes());
+}
+function recRender() {
+  const body = $("recBody"), held = $("v-rec").contains(document.activeElement), at = [...body.querySelectorAll("li")].indexOf(document.activeElement?.closest?.("li"));
+  const day = S.skipDay.ids.map(recStore).filter(Boolean), n = {eaten: S.eaten.length, favs: S.favs.length, block: S.ban.length + day.length};
+  $("recTabs").innerHTML = REC_TABS.map(([k, t]) => `<label class="chip"><input type="radio" name="rec" value="${k}" ${k === recTab ? "checked" : ""}><span>${t} ${n[k]}</span></label>`).join("");
+  $("recFoot").textContent = saveOK ? "紀錄、收藏和排除名單只存在這個瀏覽器，換裝置或清除瀏覽資料後就不會保留。" : "這個瀏覽器目前無法儲存資料，重新整理後紀錄、收藏和排除名單都會消失。";
+  body.innerHTML = "";
+  const add = html => { const t = document.createElement("template"); t.innerHTML = html; body.append(t.content); return body.lastElementChild; };
+  const item = (ul, name, info, act, fn, gone) => { // 一列：店名、說明、右邊一顆按鈕
+    const li = document.createElement("li"); if (gone) li.className = "gone";
+    li.innerHTML = `<div><b>${esc(name)}</b><small>${esc(info)}</small></div><button class="btn" type="button">${esc(act)}</button>`;
+    li.lastChild.onclick = fn; li.lastChild.setAttribute("aria-label", act + " " + name);
+    ul.append(li); return li;
+  };
+  const about = s => [s.cat, "步行約 " + fmtM(walk(s)), todayText(s)].filter(Boolean).join("・");
+  if (recTab === "eaten") {
+    if (!S.eaten.length) add('<p class="empty">還沒有用餐紀錄。抽到想吃的店時按「就吃這家」，就會記在這裡。</p>');
+    else {
+      const recent = S.eaten.filter(e => Date.now() - e.t < 30 * 864e5), cnt = new Map();
+      for (const e of recent) cnt.set(e.id, [e.name, (cnt.get(e.id)?.[1] || 0) + 1]);
+      const top = [...cnt.values()].sort((a, b) => b[1] - a[1])[0];
+      add(`<p class="sub">最近 30 天記了 ${recent.length} 餐${top && top[1] > 1 ? `，最常吃「${esc(top[0])}」，共 ${top[1]} 次` : ""}。</p>`);
+      const ul = add("<ul></ul>");
+      for (const e of [...S.eaten].reverse()) item(ul, e.name, [recWhen(e.t), e.cat].filter(Boolean).join("・"), "刪除", () => {
+        S.eaten = S.eaten.filter(x => x !== e); recRefresh();
+        toast(`已刪除「${e.name}」的紀錄`, "復原", () => { if (!S.eaten.includes(e)) S.eaten = [...S.eaten, e].sort((a, b) => a.t - b.t); recRefresh(); });
+      });
+    }
+    const h = [...S.hist].reverse().map(id => recStore(id)?.name).filter(Boolean);
+    if (h.length) add(`<p class="sub">最近抽過（只是抽到，沒按「就吃這家」不算吃過）：${esc(h.join("、"))}</p>`);
+  } else if (recTab === "favs") {
+    if (!S.favs.length) add('<p class="empty">還沒有收藏。抽到喜歡的店時按「☆ 收藏」，在地圖上點店家也可以收藏。</p>');
+    else {
+      const ul = add("<ul></ul>");
+      for (const e of [...S.favs].reverse()) {
+        const s = recStore(e.id);
+        const li = item(ul, s?.name || e.name, s ? about(s) + (recBlocked(s.id) ? "・目前不會抽到" : "") : "已不在店家清單", "取消收藏", () => {
+          S.favs = S.favs.filter(x => x !== e); recRefresh();
+          toast(`已取消收藏「${e.name}」`, "復原", () => { if (!recIsFav(e.id)) S.favs.push(e); recRefresh(); });
+        }, !s);
+        if (s) li.lastChild.insertAdjacentHTML("beforebegin", `<a class="btn" target="_blank" rel="noopener" href="${esc(placeUrl(s))}" aria-label="在 Google 地圖看 ${esc(s.name)}">地圖</a>`);
+      }
+    }
+  } else {
+    if (!n.block) add('<p class="empty">沒有略過或排除的店。抽到不想吃的店時，可以按「今天略過」或「不再抽到」。</p>');
+    const back = (id, name) => () => recPutBack([id], `已把「${name}」放回來`);
+    if (day.length) {
+      add('<span class="lab">今天略過 <small>明天早上自動恢復</small></span>'); const ul = add("<ul></ul>");
+      for (const s of day) item(ul, s.name, about(s), "復原", back(s.id, s.name));
+    }
+    if (S.ban.length) {
+      add('<span class="lab">長期排除 <small>復原之前都不會抽到</small></span>'); const ul = add("<ul></ul>");
+      for (const e of [...S.ban].reverse()) { const s = recStore(e.id); item(ul, s?.name || e.name, s ? about(s) : "已不在店家清單", "復原", back(e.id, s?.name || e.name), !s); }
+    }
+    if (n.block > 1) add('<button class="btn" type="button" style="margin-top:14px">全部復原</button>').onclick = () => recPutBack(undefined, "略過和排除的店都放回來了");
+  }
+  if (held && !$("v-rec").contains(document.activeElement)) { // 按掉的那一列不見了：焦點移到補上來的那一列，沒有列了才回到頁籤
+    const rows = body.querySelectorAll("li"), next = at >= 0 && rows[Math.min(at, rows.length - 1)]?.querySelector("button");
+    if (next) next.focus(); else $("recTabs").querySelector(":checked")?.focus({preventScroll: true});
+  }
+}
+$("toRec").onclick = () => recOpen();
+$("recBack").onclick = () => { view("draw"); render(); };
+$("recTabs").onchange = e => { recTab = e.target.value; recRender(); $("recTabs").querySelector(":checked")?.focus({preventScroll: true}); };
 /* ===== 情境與多人：快捷情境、沒有候選時的建議、多人聚餐 =====
    只用整合約定的擴充點（EXT、slot、addView、eligible(o)）；showNone 由這一節整個負責。
    新增的狀態：S.fresh（想吃點新的）、S.scene（情境套用前的值，供復原）、
