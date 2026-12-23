@@ -746,6 +746,7 @@ h1{font-size:24px}h2{font-size:22px}
 .ticker{font-size:21px;font-weight:700;line-height:1.3;overflow-wrap:anywhere;min-height:2.6em;display:flex;align-items:flex-end}
 .sub{font-size:14px;margin:4px 0 0}
 fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
+.nb{white-space:nowrap}
 .mini{display:flex;justify-content:flex-end;gap:6px;margin:-36px 0 10px}
 .mini button{border:2px solid var(--ink);background:var(--paper);border-radius:8px;padding:2px 11px;font-size:14px;min-height:34px}
 legend,.lab{padding:0;font-weight:700;margin-bottom:6px;display:block}
@@ -814,7 +815,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
       <fieldset><legend>價位</legend><div class="row" id="prices"></div></fieldset>
       <label class="check"><input type="checkbox" id="skip"><span>排除最近 3 次抽過的店</span></label>
       <p class="sub" id="hist"></p>
-      <p class="sub">店家名單整理自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 貢獻者</a>，可能與現況不同，出發前請先確認。</p>
+      <p class="sub">店家名單整理自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 貢獻者</a>，營業時間查於 2026 年 12 月，國定假日可能不同，出發前請先確認。</p>
     </div>
   </div>
 
@@ -856,7 +857,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
     </div>
     <fieldset><legend>適合時段</legend><div class="row" id="f-meals"></div><p class="sub">都不選就依類別判斷，例如早餐店只在早餐時段抽到。</p></fieldset>
     <fieldset><legend>公休日</legend><div class="row" id="f-closed"></div></fieldset>
-    <div class="field"><label for="f-hours">營業時間</label><input id="f-hours" placeholder="例如 11:00–14:00、17:00–20:30" autocomplete="off"></div>
+    <div class="field"><label for="f-hours">營業時間</label><input id="f-hours" placeholder="例如 11:00–14:00、17:00–20:30" autocomplete="off" aria-describedby="f-hint"><p class="sub" id="f-hint"></p></div>
     <div class="field"><label for="f-mapName">導航用店名</label><input id="f-mapName" placeholder="Google 地圖上的店名，留空就用座標導航" autocomplete="off"></div>
     <div class="field"><label for="f-url">Google 地圖連結</label><input id="f-url" type="url" inputmode="url" placeholder="https://" autocomplete="off"></div>
     <div class="field"><label for="f-note">備註</label><textarea id="f-note" rows="2"></textarea></div>
@@ -1236,88 +1237,88 @@ const HOP_MS = 130;        // 跳動間隔
 const PRICES = ["100 元以下", "100–200 元", "200–400 元", "400 元以上"];
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
-const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00";    // 「依現在時間」的時段分界
+const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
+const STAY = 30;           // 走到店裡時，至少還要營業這麼久才抽，分鐘
 const SEED = [ // 內建店家；mapName 是 Google 地圖上的店名，導航用
-  {"name": "優米自助餐", "lat": 24.94246265297904, "lng": 121.36963524796342, "cat": "自助餐", "mapName": "優米自助餐 新北市三峽區"},
-  {"name": "SUBWAY 三峽北大店", "lat": 24.94294175349012, "lng": 121.37261495488303, "cat": "速食輕食", "mapName": "SUBWAY 三峽北大店 新北市三峽區"},
-  {"name": "蕉ㄚ吐司", "lat": 24.94745411440344, "lng": 121.3734686716221, "cat": "早餐", "mapName": "蕉ㄚ吐司 新北市三峽區"},
-  {"name": "肯德基", "lat": 24.944877, "lng": 121.374126, "cat": "速食輕食", "mapName": "肯德基KFC-三峽北大餐廳 新北市三峽區"},
-  {"name": "すき家", "lat": 24.944648, "lng": 121.374303, "cat": "日式", "mapName": "すき家Sukiya 三峽店 新北市三峽區"},
-  {"name": "皇品滷味", "lat": 24.943923, "lng": 121.373911, "cat": "滷味小吃", "mapName": "皇品滷味 新北市三峽區"},
-  {"name": "韓一美食館", "lat": 24.943957, "lng": 121.373965, "cat": "韓式", "mapName": "韓一美食館(北大店) 新北市三峽區"},
-  {"name": "魔法義大利", "lat": 24.943987, "lng": 121.374019, "cat": "義式", "mapName": "魔法義大利 新北市三峽區"},
-  {"name": "一条通", "lat": 24.944021, "lng": 121.374083, "cat": "日式", "mapName": "一条通 三峽門市 新北市三峽區"},
-  {"name": "快樂懷舊排骨", "lat": 24.9437, "lng": 121.373461, "cat": "便當飯類", "mapName": "快樂懷舊排骨 新北市三峽區"},
-  {"name": "呷尚寶 北大店", "lat": 24.943675, "lng": 121.373413, "cat": "早餐", "mapName": "JSP 呷尚寶北大店 新北市三峽區"},
-  {"name": "牛好吃", "lat": 24.943622, "lng": 121.373316, "cat": "其他", "mapName": "牛好吃-三峽旗艦店 新北市三峽區"},
-  {"name": "21風味館", "lat": 24.944376, "lng": 121.374539, "cat": "速食輕食", "mapName": "21Plus 21風味館 三峽北大門市 新北市三峽區"},
-  {"name": "Pho Saigon", "lat": 24.945251, "lng": 121.374845, "cat": "東南亞", "mapName": "PHO SAIGON 西貢經典美食 新北市三峽區"},
-  {"name": "梁社漢排骨", "lat": 24.944269, "lng": 121.374641, "cat": "便當飯類", "mapName": "梁社漢排骨-三峽大學店 新北市三峽區"},
-  {"name": "赤田屋咖哩飯", "lat": 24.943758, "lng": 121.374308, "cat": "日式", "mapName": "赤田屋咖哩飯 新北市三峽區"},
-  {"name": "雞肉本家", "lat": 24.943987, "lng": 121.37462, "cat": "便當飯類", "mapName": "雞肉本家 三峽店 新北市三峽區"},
-  {"name": "帝一美食", "lat": 24.945845, "lng": 121.374974, "cat": "其他", "mapName": "帝一美食 新北市三峽區"},
-  {"name": "麗媽四季火鍋", "lat": 24.943228, "lng": 121.37271, "cat": "火鍋", "mapName": "麗媽四季火鍋 三峽北大國際店 新北市三峽區"},
-  {"name": "大埔鐵板燒", "lat": 24.943923, "lng": 121.374652, "cat": "鐵板牛排", "mapName": "大埔鐵板燒 新北市三峽區"},
-  {"name": "阿勃勒泰式料理", "lat": 24.943855, "lng": 121.374705, "cat": "東南亞", "mapName": "阿勃勒泰式料理（大學店） 新北市三峽區"},
-  {"name": "四海遊龍鍋貼專賣店", "lat": 24.943602, "lng": 121.374426, "cat": "麵食水餃", "mapName": "四海遊龍 三峽北大店 新北市三峽區"},
-  {"name": "泰鍋古藝", "lat": 24.943062, "lng": 121.372533, "cat": "火鍋", "mapName": "泰鍋古藝（北大店） 新北市三峽區"},
-  {"name": "上水樸石火鍋", "lat": 24.943145, "lng": 121.373767, "cat": "火鍋", "mapName": "上水樸石 新北市三峽區"},
-  {"name": "怡蘭扁食", "lat": 24.943014, "lng": 121.37257, "cat": "麵食水餃", "mapName": "怡蘭扁食 新北市三峽區"},
-  {"name": "La Olive綠橄欖創意蔬食料理", "lat": 24.943009, "lng": 121.37227, "cat": "蔬食", "mapName": "La Olive綠橄欖創意蔬食料理 新北市三峽區"},
-  {"name": "蒸好吃 大觀店", "lat": 24.944512, "lng": 121.375392, "cat": "其他", "mapName": "蒸好吃-大觀店 新北市三峽區"},
-  {"name": "大億美食", "lat": 24.94295, "lng": 121.372324, "cat": "其他", "mapName": "大億美食 新北市三峽區"},
-  {"name": "頤園漢堡三明治", "lat": 24.9471, "lng": 121.3734, "cat": "早餐", "mapName": "頤園漢堡三明治 新北市三峽區"},
-  {"name": "Q Burger", "lat": 24.942965, "lng": 121.37219, "cat": "早餐", "mapName": "Q Burger 三峽北大店 新北市三峽區"},
-  {"name": "珍膳美", "lat": 24.942907, "lng": 121.37235, "cat": "其他", "mapName": "珍膳美 新北市三峽區"},
-  {"name": "元爵味黃燜雞米飯", "lat": 24.943218, "lng": 121.374394, "cat": "便當飯類", "mapName": "元爵味黃燜雞米飯 新北市三峽區"},
-  {"name": "八方雲集", "lat": 24.943271, "lng": 121.374485, "cat": "麵食水餃", "mapName": "八方雲集 三峽國際店 新北市三峽區"},
-  {"name": "八鍋小火鍋", "lat": 24.943135, "lng": 121.374266, "cat": "火鍋", "mapName": "八鍋小火鍋（北大店） 新北市三峽區"},
-  {"name": "大口吃飯糰", "lat": 24.942921, "lng": 121.372104, "cat": "早餐", "mapName": "大口吃飯糰 新北市三峽區"},
-  {"name": "早安美芝城", "lat": 24.946418, "lng": 121.374035, "cat": "早餐", "mapName": "早安美芝城三峽大觀概念店 新北市三峽區"},
-  {"name": "大雄日式料理店", "lat": 24.942809, "lng": 121.372409, "cat": "日式", "mapName": "大雄料理店 新北市三峽區"},
-  {"name": "古飽食堂", "lat": 24.942824, "lng": 121.37367, "cat": "其他", "mapName": "古飽食堂 新北市三峽區"},
-  {"name": "丐幫滷味 北大分舵", "lat": 24.947299, "lng": 121.37441, "cat": "滷味小吃", "mapName": "丐幫滷味-三峽北大分舵 新北市三峽區"},
-  {"name": "早安", "lat": 24.947406, "lng": 121.374357, "cat": "早餐", "mapName": "早安 大德路479號 新北市三峽區"},
-  {"name": "鍋媽精緻火鍋", "lat": 24.943028, "lng": 121.374464, "cat": "火鍋", "mapName": "鍋媽精緻小火鍋（北大店） 新北市三峽區"},
-  {"name": "甘泉魚麵 三峽北大店", "lat": 24.947498, "lng": 121.374298, "cat": "麵食水餃", "mapName": "甘泉魚麵北大店 新北市三峽區"},
-  {"name": "李記大腸蚵仔麵線", "lat": 24.9478, "lng": 121.372871, "cat": "麵食水餃", "mapName": "李記大腸蚵仔麵線 新北市三峽區"},
-  {"name": "吉購吉 北大店", "lat": 24.947245, "lng": 121.374754, "cat": "日式", "mapName": "吉購吉日式丼飯茶飲北大店 新北市三峽區"},
-  {"name": "漢堡大師三峽國際店", "lat": 24.942595, "lng": 121.373391, "cat": "速食輕食", "mapName": "漢堡大師 新北市三峽區"},
-  {"name": "吳二麻辣鴨血", "lat": 24.942561, "lng": 121.372608, "cat": "其他", "mapName": "吳二麻辣鴨血(三峽北大店) 新北市三峽區"},
-  {"name": "福勝亭", "lat": 24.943033, "lng": 121.374738, "cat": "日式", "mapName": "福勝亭三峽店 新北市三峽區"},
-  {"name": "瑞麟美而美", "lat": 24.944872, "lng": 121.375929, "cat": "早餐", "mapName": "瑞麟美而美早餐 大德路137號 新北市三峽區"},
-  {"name": "峽客早午餐", "lat": 24.942508, "lng": 121.372645, "cat": "早午餐", "mapName": "峽客早午餐 新北市三峽區"},
-  {"name": "伊垛義式小廚", "lat": 24.942435, "lng": 121.373096, "cat": "義式", "mapName": "伊垛義式小廚 新北市三峽區"},
-  {"name": "孫東寶台式牛排", "lat": 24.94297, "lng": 121.374781, "cat": "鐵板牛排", "mapName": "孫東寶台式牛排教父 三峽大學店 新北市三峽區"},
-  {"name": "益柔廚房", "lat": 24.94796, "lng": 121.372672, "cat": "其他", "mapName": "益柔廚房 新北市三峽區"},
-  {"name": "在心蛋餅舖", "lat": 24.942498, "lng": 121.373724, "cat": "早餐", "mapName": "在心蛋餅舖 新北市三峽區"},
-  {"name": "魯都香", "lat": 24.942372, "lng": 121.373515, "cat": "滷味小吃", "mapName": "魯都香北大店 新北市三峽區"},
-  {"name": "賣烤么", "lat": 24.942342, "lng": 121.373311, "cat": "燒烤", "mapName": "賣烤么平價燒烤店 新北市三峽區"},
-  {"name": "三峽冰鎮 北大店", "lat": 24.947892, "lng": 121.37411, "cat": "滷味小吃", "mapName": "三峽冰鎮-北大店 新北市三峽區"},
-  {"name": "鳥鳴子雞白湯ラーメン", "lat": 24.942313, "lng": 121.373552, "cat": "日式", "mapName": "鳥鳴子雞白湯ラーメン 新北市三峽區"},
-  {"name": "隨園麵食館", "lat": 24.942381, "lng": 121.373987, "cat": "麵食水餃", "mapName": "隨園麵食館 新北市三峽區"},
-  {"name": "泰味先", "lat": 24.942211, "lng": 121.373697, "cat": "東南亞", "mapName": "泰味先『北大商場內』 新北市三峽區"},
-  {"name": "台灣Ｇ湯", "lat": 24.942493, "lng": 121.374829, "cat": "其他", "mapName": "台灣G湯-三峽北大店 新北市三峽區"},
-  {"name": "夯牛屋", "lat": 24.942017, "lng": 121.37271, "cat": "其他", "mapName": "夯牛屋 新北市三峽區"},
-  {"name": "勝博殿", "lat": 24.942372, "lng": 121.374722, "cat": "日式", "mapName": "勝博殿 三峽北大店 新北市三峽區"},
-  {"name": "湘泊苑", "lat": 24.941958, "lng": 121.372608, "cat": "其他", "mapName": "三峽北大湘泊苑 新北市三峽區"},
-  {"name": "皇牌正港味餐廳", "lat": 24.941983, "lng": 121.372345, "cat": "其他", "mapName": "皇牌正港味餐廳 (三峽店) 新北市三峽區"},
-  {"name": "白甘蔗牛肉麵", "lat": 24.941895, "lng": 121.372506, "cat": "麵食水餃", "mapName": "白甘蔗創意牛肉麵 新北市三峽區"},
-  {"name": "韓讚", "lat": 24.941837, "lng": 121.372393, "cat": "韓式", "mapName": "韓讚-三峽韓式料理 新北市三峽區"},
-  {"name": "燕子的窩", "lat": 24.9413, "lng": 121.3745, "cat": "其他", "mapName": "燕子的窩 學成路226號 新北市三峽區"},
-  {"name": "北大雞排", "lat": 24.941773, "lng": 121.373214, "cat": "滷味小吃", "mapName": "北大雞排 新北市三峽區"},
-  {"name": "錢都日式涮涮鍋", "lat": 24.942639, "lng": 121.375655, "cat": "火鍋", "mapName": "錢都日式涮涮鍋-三峽北大店 新北市三峽區"},
-  {"name": "爭鮮迴轉壽司", "lat": 24.942581, "lng": 121.375719, "cat": "日式", "mapName": "爭鮮迴轉壽司-三峽北大店 新北市三峽區"},
-  {"name": "麥當勞", "lat": 24.94224, "lng": 121.375349, "cat": "速食輕食", "mapName": "麥當勞-三峽學成餐廳 新北市三峽區"},
-  {"name": "韓燒 銅盤烤肉", "lat": 24.942527, "lng": 121.375751, "cat": "韓式", "mapName": "韓燒 銅盤烤肉 新北市三峽區"},
-  {"name": "鬍鬚張", "lat": 24.941948, "lng": 121.375, "cat": "便當飯類", "mapName": "鬍鬚張魯肉飯 三峽北大店 新北市三峽區"},
-  {"name": "京簡康", "lat": 24.9419, "lng": 121.374952, "cat": "其他", "mapName": "京簡康(三峽北大店) 新北市三峽區"},
-  {"name": "能量小姐", "lat": 24.941817, "lng": 121.37484, "cat": "便當飯類", "mapName": "Miss Energy 能量小姐 三峽北大 新北市三峽區"},
-  {"name": "坐一下吧", "lat": 24.941535, "lng": 121.371251, "cat": "日式", "mapName": "坐一下吧 新北市三峽區"},
-  {"name": "珍城自助餐 大義店", "lat": 24.946151, "lng": 121.377414, "cat": "自助餐", "mapName": "珍城自助餐（大義店） 新北市三峽區"},
-  {"name": "西堤", "lat": 24.944166, "lng": 121.378241, "cat": "鐵板牛排", "mapName": "TASTY西堤牛排 三峽學成店 新北市三峽區"},
-  {"name": "璽恩軒蔬食", "lat": 24.941233, "lng": 121.376213, "cat": "蔬食", "mapName": "璽恩軒蔬食 新北市三峽區"},
-  {"name": "聚 日式鍋物", "lat": 24.944225, "lng": 121.378326, "cat": "火鍋", "mapName": "聚 日式鍋物 台北三峽店 新北市三峽區"}
+  {"name": "優米自助餐", "lat": 24.94246265297904, "lng": 121.36963524796342, "cat": "自助餐", "mapName": "優米自助餐 新北市三峽區", "hours": "11:00–13:30"},
+  {"name": "SUBWAY 三峽北大店", "lat": 24.94294175349012, "lng": 121.37261495488303, "cat": "速食輕食", "mapName": "SUBWAY 三峽北大店 新北市三峽區", "hours": "07:30–21:30"},
+  {"name": "蕉ㄚ吐司", "lat": 24.94745411440344, "lng": 121.3734686716221, "cat": "早餐", "mapName": "蕉ㄚ吐司 新北市三峽區", "hours": "08:00–14:30", "note": "公休日不固定，會貼在店門口"},
+  {"name": "肯德基", "lat": 24.944877, "lng": 121.374126, "cat": "速食輕食", "mapName": "肯德基KFC-三峽北大餐廳 新北市三峽區", "hours": "週一至週五 10:00–23:00；週六、週日 09:00–23:00"},
+  {"name": "すき家", "lat": 24.944648, "lng": 121.374303, "cat": "日式", "mapName": "すき家Sukiya 三峽店 新北市三峽區", "hours": "24 小時"},
+  {"name": "皇品滷味", "lat": 24.943923, "lng": 121.373911, "cat": "滷味小吃", "mapName": "皇品滷味 新北市三峽區", "hours": "16:00–23:30", "closed": [0]},
+  {"name": "韓一美食館", "lat": 24.943957, "lng": 121.373965, "cat": "韓式", "mapName": "韓一美食館(北大店) 新北市三峽區", "hours": "10:00–20:00", "closed": [0]},
+  {"name": "魔法義大利", "lat": 24.943987, "lng": 121.374019, "cat": "義式", "mapName": "魔法義大利 新北市三峽區", "hours": "週一、週三至週五 11:00–15:00、16:00–20:30；週六、週日 11:00–20:30", "closed": [2]},
+  {"name": "一条通", "lat": 24.944021, "lng": 121.374083, "cat": "日式", "mapName": "一条通 三峽門市 新北市三峽區", "hours": "11:00–21:30"},
+  {"name": "快樂懷舊排骨", "lat": 24.9437, "lng": 121.373461, "cat": "便當飯類", "mapName": "快樂懷舊排骨 新北市三峽區", "hours": "11:00–14:00、16:30–20:00", "closed": [6]},
+  {"name": "呷尚寶 北大店", "lat": 24.943675, "lng": 121.373413, "cat": "早餐", "mapName": "JSP 呷尚寶北大店 新北市三峽區", "hours": "05:45–12:50"},
+  {"name": "牛好吃", "lat": 24.943622, "lng": 121.373316, "cat": "其他", "mapName": "牛好吃-三峽旗艦店 新北市三峽區", "hours": "週一至週四 11:00–14:00、17:00–20:30；週五至週日 11:00–14:00、17:00–21:00"},
+  {"name": "21風味館", "lat": 24.944376, "lng": 121.374539, "cat": "速食輕食", "mapName": "21Plus 21風味館 三峽北大門市 新北市三峽區", "hours": "11:00–21:30"},
+  {"name": "Pho Saigon", "lat": 24.945251, "lng": 121.374845, "cat": "東南亞", "mapName": "PHO SAIGON 西貢經典美食 新北市三峽區", "hours": "11:00–14:30、17:00–20:30", "closed": [5]},
+  {"name": "梁社漢排骨", "lat": 24.944269, "lng": 121.374641, "cat": "便當飯類", "mapName": "梁社漢排骨-三峽大學店 新北市三峽區", "hours": "10:30–20:30"},
+  {"name": "赤田屋咖哩飯", "lat": 24.943758, "lng": 121.374308, "cat": "日式", "mapName": "赤田屋咖哩飯 新北市三峽區", "hours": "11:30–21:30"},
+  {"name": "雞肉本家", "lat": 24.943987, "lng": 121.37462, "cat": "便當飯類", "mapName": "雞肉本家 三峽店 新北市三峽區", "hours": "11:00–20:30"},
+  {"name": "帝一美食", "lat": 24.945845, "lng": 121.374974, "cat": "其他", "mapName": "帝一美食 新北市三峽區", "hours": "11:00–14:30、17:00–21:00"},
+  {"name": "麗媽四季火鍋", "lat": 24.943228, "lng": 121.37271, "cat": "火鍋", "mapName": "麗媽四季火鍋 三峽北大國際店 新北市三峽區", "hours": "11:00–21:00"},
+  {"name": "大埔鐵板燒", "lat": 24.943923, "lng": 121.374652, "cat": "鐵板牛排", "mapName": "大埔鐵板燒 新北市三峽區", "hours": "11:00–23:00"},
+  {"name": "阿勃勒泰式料理", "lat": 24.943855, "lng": 121.374705, "cat": "東南亞", "mapName": "阿勃勒泰式料理（大學店） 新北市三峽區", "hours": "週一至週五、週日 11:30–14:30、17:00–21:00；週六 11:30–14:30、17:00–21:30"},
+  {"name": "四海遊龍鍋貼專賣店", "lat": 24.943602, "lng": 121.374426, "cat": "麵食水餃", "mapName": "四海遊龍 三峽北大店 新北市三峽區", "hours": "週一至週六 10:00–21:00；週日 10:00–20:30"},
+  {"name": "泰鍋古藝", "lat": 24.943062, "lng": 121.372533, "cat": "火鍋", "mapName": "泰鍋古藝（北大店） 新北市三峽區", "hours": "11:00–22:00"},
+  {"name": "上水樸石火鍋", "lat": 24.943145, "lng": 121.373767, "cat": "火鍋", "mapName": "上水樸石 新北市三峽區", "hours": "週一至週五 11:30–14:00、17:00–21:30；週六、週日 11:30–21:30"},
+  {"name": "怡蘭扁食", "lat": 24.943014, "lng": 121.37257, "cat": "麵食水餃", "mapName": "怡蘭扁食 新北市三峽區", "hours": "11:00–20:15", "closed": [6]},
+  {"name": "La Olive綠橄欖創意蔬食料理", "lat": 24.943009, "lng": 121.37227, "cat": "蔬食", "mapName": "La Olive綠橄欖創意蔬食料理 新北市三峽區", "hours": "週一、週二、週四、週五 11:00–14:30、17:00–21:00；週六、週日 11:00–15:30、17:00–21:00", "closed": [3]},
+  {"name": "蒸好吃 大觀店", "lat": 24.944512, "lng": 121.375392, "cat": "其他", "mapName": "蒸好吃-大觀店 新北市三峽區", "hours": "10:00–21:00"},
+  {"name": "大億美食", "lat": 24.94295, "lng": 121.372324, "cat": "其他", "mapName": "大億美食 新北市三峽區", "hours": "11:00–14:30、17:00–20:30", "closed": [0]},
+  {"name": "頤園漢堡三明治", "lat": 24.9471, "lng": 121.3734, "cat": "早餐", "mapName": "頤園漢堡三明治 新北市三峽區", "hours": "05:30–13:00"},
+  {"name": "Q Burger", "lat": 24.942965, "lng": 121.37219, "cat": "早餐", "mapName": "Q Burger 三峽北大店 新北市三峽區", "hours": "週一至週五 06:00–13:30；週六、週日 06:00–14:00"},
+  {"name": "珍膳美", "lat": 24.942907, "lng": 121.37235, "cat": "其他", "mapName": "珍膳美 新北市三峽區", "hours": "06:30–12:30"},
+  {"name": "元爵味黃燜雞米飯", "lat": 24.943218, "lng": 121.374394, "cat": "便當飯類", "mapName": "元爵味黃燜雞米飯 新北市三峽區", "hours": "10:30–22:00"},
+  {"name": "八方雲集", "lat": 24.943271, "lng": 121.374485, "cat": "麵食水餃", "mapName": "八方雲集 三峽國際店 新北市三峽區", "hours": "11:00–20:30"},
+  {"name": "八鍋小火鍋", "lat": 24.943135, "lng": 121.374266, "cat": "火鍋", "mapName": "八鍋小火鍋（北大店） 新北市三峽區", "hours": "11:00–22:00"},
+  {"name": "大口吃飯糰", "lat": 24.942921, "lng": 121.372104, "cat": "早餐", "mapName": "大口吃飯糰 新北市三峽區", "hours": "週二至週五 06:30–13:00；週六、週日 06:30–12:30", "closed": [1]},
+  {"name": "早安美芝城", "lat": 24.946418, "lng": 121.374035, "cat": "早餐", "mapName": "早安美芝城三峽大觀概念店 新北市三峽區", "hours": "週一至週六 06:00–13:30；週日 06:00–11:00"},
+  {"name": "大雄日式料理店", "lat": 24.942809, "lng": 121.372409, "cat": "日式", "mapName": "大雄料理店 新北市三峽區", "hours": "11:00–14:00、17:00–21:00", "closed": [6]},
+  {"name": "古飽食堂", "lat": 24.942824, "lng": 121.37367, "cat": "其他", "mapName": "古飽食堂 新北市三峽區", "hours": "11:00–13:30、17:00–20:00", "closed": [5]},
+  {"name": "丐幫滷味 北大分舵", "lat": 24.947299, "lng": 121.37441, "cat": "滷味小吃", "mapName": "丐幫滷味-三峽北大分舵 新北市三峽區", "hours": "06:00–14:00、16:30–22:00"},
+  {"name": "早安", "lat": 24.947406, "lng": 121.374357, "cat": "早餐", "mapName": "早安 大德路479號 新北市三峽區", "hours": "06:00–14:00", "closed": [1]},
+  {"name": "鍋媽精緻火鍋", "lat": 24.943028, "lng": 121.374464, "cat": "火鍋", "mapName": "鍋媽精緻小火鍋（北大店） 新北市三峽區", "hours": "週一至週五 11:00–22:00；週六、週日 12:00–21:00"},
+  {"name": "甘泉魚麵 三峽北大店", "lat": 24.947498, "lng": 121.374298, "cat": "麵食水餃", "mapName": "甘泉魚麵北大店 新北市三峽區", "hours": "11:00–20:30"},
+  {"name": "李記大腸蚵仔麵線", "lat": 24.9478, "lng": 121.372871, "cat": "麵食水餃", "mapName": "李記大腸蚵仔麵線 新北市三峽區", "hours": "11:00–21:00"},
+  {"name": "吉購吉 北大店", "lat": 24.947245, "lng": 121.374754, "cat": "日式", "mapName": "吉購吉日式丼飯茶飲北大店 新北市三峽區", "hours": "11:00–20:30"},
+  {"name": "漢堡大師三峽國際店", "lat": 24.942595, "lng": 121.373391, "cat": "速食輕食", "mapName": "漢堡大師 新北市三峽區", "hours": "05:30–13:30", "closed": [1]},
+  {"name": "吳二麻辣鴨血", "lat": 24.942561, "lng": 121.372608, "cat": "其他", "mapName": "吳二麻辣鴨血(三峽北大店) 新北市三峽區", "hours": "週一至週五、週日 11:00–23:00；週六 11:00–22:00"},
+  {"name": "福勝亭", "lat": 24.943033, "lng": 121.374738, "cat": "日式", "mapName": "福勝亭三峽店 新北市三峽區", "hours": "11:00–21:00"},
+  {"name": "瑞麟美而美", "lat": 24.944872, "lng": 121.375929, "cat": "早餐", "mapName": "瑞麟美而美早餐 大德路137號 新北市三峽區", "hours": "06:00–13:00"},
+  {"name": "峽客早午餐", "lat": 24.942508, "lng": 121.372645, "cat": "早午餐", "mapName": "峽客早午餐 新北市三峽區", "hours": "06:00–13:00", "closed": [0]},
+  {"name": "伊垛義式小廚", "lat": 24.942435, "lng": 121.373096, "cat": "義式", "mapName": "伊垛義式小廚 新北市三峽區", "hours": "11:30–14:00、17:00–20:00", "closed": [5]},
+  {"name": "孫東寶台式牛排", "lat": 24.94297, "lng": 121.374781, "cat": "鐵板牛排", "mapName": "孫東寶台式牛排教父 三峽大學店 新北市三峽區", "hours": "11:00–21:00"},
+  {"name": "益柔廚房", "lat": 24.94796, "lng": 121.372672, "cat": "其他", "mapName": "益柔廚房 新北市三峽區", "hours": "11:00–14:00、17:00–20:00"},
+  {"name": "在心蛋餅舖", "lat": 24.942498, "lng": 121.373724, "cat": "早餐", "mapName": "在心蛋餅舖 新北市三峽區", "hours": "09:30–14:30", "closed": [2]},
+  {"name": "魯都香", "lat": 24.942372, "lng": 121.373515, "cat": "滷味小吃", "mapName": "魯都香北大店 新北市三峽區", "hours": "18:00–23:30"},
+  {"name": "賣烤么", "lat": 24.942342, "lng": 121.373311, "cat": "燒烤", "mapName": "賣烤么平價燒烤店 新北市三峽區", "hours": "17:00–01:00"},
+  {"name": "鳥鳴子雞白湯ラーメン", "lat": 24.942313, "lng": 121.373552, "cat": "日式", "mapName": "鳥鳴子雞白湯ラーメン 新北市三峽區", "hours": "17:00–20:30", "closed": [1, 4]},
+  {"name": "隨園麵食館", "lat": 24.942381, "lng": 121.373987, "cat": "麵食水餃", "mapName": "隨園麵食館 新北市三峽區", "hours": "11:30–15:00、17:00–21:00", "closed": [3, 4]},
+  {"name": "泰味先", "lat": 24.942211, "lng": 121.373697, "cat": "東南亞", "mapName": "泰味先『北大商場內』 新北市三峽區", "hours": "11:00–14:00、17:00–20:00", "closed": [1]},
+  {"name": "台灣Ｇ湯", "lat": 24.942493, "lng": 121.374829, "cat": "其他", "mapName": "台灣G湯-三峽北大店 新北市三峽區", "hours": "11:00–21:30"},
+  {"name": "夯牛屋", "lat": 24.942017, "lng": 121.37271, "cat": "其他", "mapName": "夯牛屋 新北市三峽區", "hours": "11:00–14:00、17:00–20:30", "closed": [2]},
+  {"name": "勝博殿", "lat": 24.942372, "lng": 121.374722, "cat": "日式", "mapName": "勝博殿 三峽北大店 新北市三峽區", "hours": "週一至週五 11:00–15:30、17:00–21:30；週六、週日 11:00–21:30", "note": "平日最後點餐 14:30、20:30"},
+  {"name": "湘泊苑", "lat": 24.941958, "lng": 121.372608, "cat": "其他", "mapName": "三峽北大湘泊苑 新北市三峽區", "hours": "11:00–14:00、17:00–20:00", "closed": [1]},
+  {"name": "皇牌正港味餐廳", "lat": 24.941983, "lng": 121.372345, "cat": "其他", "mapName": "皇牌正港味餐廳 (三峽店) 新北市三峽區", "hours": "11:00–14:00、16:30–20:00", "closed": [0, 6]},
+  {"name": "白甘蔗牛肉麵", "lat": 24.941895, "lng": 121.372506, "cat": "麵食水餃", "mapName": "白甘蔗創意牛肉麵 新北市三峽區", "hours": "11:00–14:00、17:00–20:00"},
+  {"name": "韓讚", "lat": 24.941837, "lng": 121.372393, "cat": "韓式", "mapName": "韓讚-三峽韓式料理 新北市三峽區", "hours": "11:00–14:30、16:50–21:00", "closed": [1]},
+  {"name": "燕子的窩", "lat": 24.9413, "lng": 121.3745, "cat": "其他", "mapName": "燕子的窩 學成路226號 新北市三峽區", "hours": "週一、週三、週五 11:30–13:30、16:00–20:00；週二、週四、週六、週日 10:00–13:00、16:00–20:00"},
+  {"name": "北大雞排", "lat": 24.941773, "lng": 121.373214, "cat": "滷味小吃", "mapName": "北大雞排 新北市三峽區", "hours": "週一、週三至週六 16:30–22:00；週二 16:30–21:00", "closed": [0]},
+  {"name": "錢都日式涮涮鍋", "lat": 24.942639, "lng": 121.375655, "cat": "火鍋", "mapName": "錢都日式涮涮鍋-三峽北大店 新北市三峽區", "hours": "11:00–02:00"},
+  {"name": "爭鮮迴轉壽司", "lat": 24.942581, "lng": 121.375719, "cat": "日式", "mapName": "爭鮮迴轉壽司-三峽北大店 新北市三峽區", "hours": "11:00–21:30"},
+  {"name": "麥當勞", "lat": 24.94224, "lng": 121.375349, "cat": "速食輕食", "mapName": "麥當勞-三峽學成餐廳 新北市三峽區", "hours": "05:00–04:00"},
+  {"name": "韓燒 銅盤烤肉", "lat": 24.942527, "lng": 121.375751, "cat": "韓式", "mapName": "韓燒 銅盤烤肉 新北市三峽區", "hours": "週二至週五 11:30–14:00、17:30–22:00；週六、週日 11:30–22:00", "closed": [1]},
+  {"name": "鬍鬚張", "lat": 24.941948, "lng": 121.375, "cat": "便當飯類", "mapName": "鬍鬚張魯肉飯 三峽北大店 新北市三峽區", "hours": "10:30–22:00"},
+  {"name": "京簡康", "lat": 24.9419, "lng": 121.374952, "cat": "其他", "mapName": "京簡康(三峽北大店) 新北市三峽區", "hours": "10:30–20:30"},
+  {"name": "能量小姐", "lat": 24.941817, "lng": 121.37484, "cat": "便當飯類", "mapName": "Miss Energy 能量小姐 三峽北大 新北市三峽區", "hours": "10:30–19:30", "closed": [0, 6]},
+  {"name": "坐一下吧", "lat": 24.941535, "lng": 121.371251, "cat": "日式", "mapName": "坐一下吧 新北市三峽區", "hours": "11:00–13:30、17:00–21:00", "closed": [1]},
+  {"name": "珍城自助餐 大義店", "lat": 24.946151, "lng": 121.377414, "cat": "自助餐", "mapName": "珍城自助餐（大義店） 新北市三峽區", "hours": "10:00–14:00、16:00–19:30"},
+  {"name": "西堤", "lat": 24.944166, "lng": 121.378241, "cat": "鐵板牛排", "mapName": "TASTY西堤牛排 三峽學成店 新北市三峽區", "hours": "週一至週五 11:30–14:30、17:30–22:00；週六、週日 11:00–14:30、17:00–22:00"},
+  {"name": "璽恩軒蔬食", "lat": 24.941233, "lng": 121.376213, "cat": "蔬食", "mapName": "璽恩軒蔬食 新北市三峽區", "hours": "11:00–14:00、17:00–21:00"},
+  {"name": "聚 日式鍋物", "lat": 24.944225, "lng": 121.378326, "cat": "火鍋", "mapName": "聚 日式鍋物 台北三峽店 新北市三峽區", "hours": "週一至週四 11:30–22:30；週五 11:30–23:00；週六 11:00–23:00；週日 11:00–22:30"}
 ];
 const COLORS = ["#d7263d","#1b5fd1","#0b7a50","#7a2fb8","#b34700","#007a87","#c2186b"];
 const DAYS = "日一二三四五六", NIL = "未填";
@@ -1392,7 +1393,7 @@ function normClosed(v) {
   if (Array.isArray(v)) return [...new Set(v.map(Number).filter(d => d >= 0 && d < 7))].sort();
   const t = String(v ?? "").replace(/公休日|休息日|店休日/g, "").replace(/週末/g, "六日").replace(/天/g, "日").replace(/週|周|星期|禮拜|每/g, "");
   const num = c => { const i = DAYS.indexOf(c); return i >= 0 ? i : +c % 7; }, out = new Set();
-  for (const m of t.matchAll(/([日一二三四五六0-7])(?:\s*[至到~～\-–]\s*([日一二三四五六0-7]))?/g)) {
+  for (const m of t.matchAll(/([日一二三四五六0-7])(?:\s*[至到~～〜\-–—－]\s*([日一二三四五六0-7]))?/g)) {
     let a = num(m[1]); out.add(a);
     if (m[2]) for (const b = num(m[2]); a !== b;) { a = (a + 1) % 7; out.add(a); }
   }
@@ -1412,27 +1413,63 @@ function mealsOf(s) {
   return !s.cat || /速食|輕食|咖啡|烘焙|麵包/.test(s.cat) ? [0, 1, 2] : [1, 2];
 }
 const toMin = t => { const [h, m] = t.split(":"); return +h * 60 + +m; };
-/* 把營業時間文字換成 [開始, 結束] 分鐘；沒填、看不懂或各天不同時回傳 null，當作不確定 */
-function openRanges(text) {
-  if (/24\s*小時/.test(text)) return [[0, 1440]];
-  if (/週|周|星期|禮拜|平日|假日/.test(text)) return null;
-  const out = [];
-  for (const m of text.replace(/：/g, ":").matchAll(/(\d{1,2}:\d{2})\s*[–—\-~～至到]\s*(\d{1,2}:\d{2})/g)) {
-    const a = toMin(m[1]); let b = toMin(m[2]); if (b <= a) b += 1440; // 跨過午夜
-    out.push([a, b]);
+const WEEK = "(?:[週周]|星期|禮拜)", DAY = "[一二三四五六日天]", TO = "[至到~～〜\\-–—－]";
+const DAYS_RE = new RegExp(`(?:${WEEK}\\s*${DAY}|${DAY}\\s*${TO}\\s*${WEEK}?\\s*${DAY})(?:\\s*(?:${TO}|[、,，及和])?\\s*${WEEK}?\\s*${DAY})*`, "g");
+/* 讀一段營業時間文字，例如「週一至週五 11:00–14:00、17:00–20:30」。days 沒寫星期時是 null；open 是 [開始, 結束] 分鐘，看不懂時是 null */
+function readHours(text) {
+  const open = [];
+  const rest = text.replace(/(\d{1,2})[:：](\d{2})\s*[–—－\-~～〜至到]\s*(\d{1,2})[:：](\d{2})/g, (_, a, b, c, d) => {
+    const x = a * 60 + +b, y = c * 60 + +d; open.push([x, y > x ? y : y + 1440]); return " "; // 跨過午夜就加一天
+  }).replace(/24\s*小時/g, () => { open.push([0, 1440 + 120]); return " "; });
+  const days = normClosed((rest.replace(/平日/g, "週一至週五").replace(/國定假日|例假日|假日|[週周]末/g, "週六日").replace(/[每全整][日天]|節日|[公店]?休[息假]?日?/g, " ").match(DAYS_RE) || []).join(" "));
+  return {days: days.length ? days : null, open: open.length ? open : /休|不營業/.test(rest) ? [] : null};
+}
+/* 某一天的營業時段；公休回傳 []，沒填或看不懂回傳 null，當作不確定 */
+function openOn(s, day) {
+  if (s.closed.includes(day)) return [];
+  const parts = s.hours.replace(/(休[息假]?日?)[\s,，、]+|(\d|小時|休[息假]?)[\s,，、/（(]*(?=平日|假日|例假日|國定假日|[週周]|星期|禮拜)/g, "$1$2；").split(/[；;\n]/).map(readHours);
+  const own = parts.filter(p => p.days?.includes(day)), ok = parts.filter(p => p.open);
+  if (!ok.length || own.some(p => !p.open)) return null;
+  return (own.length ? own : ok.filter(p => !p.days)).flatMap(p => p.open); // 有寫星期但沒寫到這天，就是沒開
+}
+const hm = m => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const openText = o => !o.length ? "公休" : o.map(([a, b]) => b - a > 1440 ? "24 小時" : hm(a) + "–" + hm(b)).join("、");
+const timeHTML = t => esc(t).replace(/\d\d:\d\d–\d\d:\d\d/g, '<span class="nb">$&</span>'); // 避免從一段時間的中間換行
+const todayText = s => { const o = openOn(s, new Date().getDay()); return o ? "今天" + (o.length ? " " : "") + openText(o) : ""; };
+/* 把星期合併成「週一至週五」「週六、週日」，d 依週一到週日排列 */
+function daysText(d) {
+  const out = [], at = i => (d[i] + 6) % 7;
+  for (let a = 0, b; a < d.length; a = b + 1) {
+    for (b = a; b + 1 < d.length && at(b + 1) === at(b) + 1;) b++;
+    out.push(b - a > 1 ? `週${DAYS[d[a]]}至週${DAYS[d[b]]}` : d.slice(a, b + 1).map(i => "週" + DAYS[i]).join("、"));
   }
-  return out.length ? out : null;
+  return out.join("、");
+}
+/* 整週的營業時間，時間相同的日子合併；看不懂時回傳空字串 */
+function weekText(s) {
+  const by = new Map();
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    const o = openOn(s, d); if (!o) return "";
+    const k = openText(o); by.set(k, [...(by.get(k) || []), d]);
+  }
+  return by.size === 1 ? "每天 " + [...by.keys()][0] : [...by].map(([k, d]) => daysText(d) + " " + k).join("；");
 }
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const nowMeal = (t = nowMin()) => t < toMin(BREAKFAST_FROM) || t >= toMin(DINNER_FROM) ? 2 : t < toMin(LUNCH_FROM) ? 0 : 1;
+const isLate = (t = nowMin()) => t >= toMin(LATE_FROM) || t < toMin(BREAKFAST_FROM);
 function fitsSlot(s, slot = S.slot) {
+  const day = new Date().getDay(), open = openOn(s, day);
+  if (slot === "now") {
+    const t = nowMin(), at = t + mins(walk(s)), meal = nowMeal(t);
+    const on = (list, x) => !!list?.some(([a, b]) => x >= a && x + STAY <= b);
+    const isOpen = on(open, at) || on(openOn(s, (day + 6) % 7), at + 1440); // 也看昨天開到凌晨的店
+    if (!mealsOf(s).includes(meal) && !(meal === 0 && !s.meals.length && isOpen)) return false; // 早上就開的店也能當早餐
+    return isOpen || !open && !isLate(t);
+  }
+  if (open && !open.length) return false; // 今天公休
   if (slot === "any") return true;
-  const t = nowMin(), meal = slot === "now" ? nowMeal(t) : +slot, open = openRanges(s.hours);
-  if (!mealsOf(s).includes(meal)) return false;
-  if (!open) return true;
-  if (slot === "now") return open.some(([a, b]) => t >= a && t < b || t + 1440 < b);
-  const [x, y] = MEAL_TIME[meal].map(toMin);
-  return open.some(([a, b]) => Math.min(b, y) - Math.max(a, x) >= 30); // 至少重疊半小時
+  const [x, y] = MEAL_TIME[slot].map(toMin), early = slot === "0" && !s.meals.length && !!open?.some(([a]) => a <= 540);
+  return (early || mealsOf(s).includes(+slot)) && (!open || open.some(([a, b]) => Math.min(b, y) - Math.max(a, x) >= 30)); // 至少重疊半小時
 }
 const closedText = s => s.closed.map(d => "週" + DAYS[d]).join("、");
 
@@ -1498,7 +1535,7 @@ const popup = (at, node) => L.popup({offset: [0, map.getContainer().classList.co
 function openStore(s) {
   if (phase !== "idle") return;
   const d = document.createElement("div"), m = walk(s);
-  d.innerHTML = `<b>${esc(s.name)}</b><br>步行約 ${fmtM(m)}・${mins(m)} 分鐘
+  d.innerHTML = `<b>${esc(s.name)}</b><br>步行約 ${fmtM(m)}・${mins(m)} 分鐘<br>${timeHTML(todayText(s) || "營業時間" + (s.hours ? "：" + s.hours : "未填"))}
     <div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(placeUrl(s))}">看 Google 地圖</a><button class="btn" type="button">編輯</button></div>`;
   d.querySelector("button").onclick = () => openEdit(s);
   popup([s.lat, s.lng], d);
@@ -1553,11 +1590,10 @@ const recentIds = () => S.hist.slice(-3);
 let passed = []; // 這一輪按「再抽一次」跳過的店
 const noCat = () => S.stores.length > 0 && S.stores.every(s => S.offCats.includes(catOf(s)));
 function eligible(o = {}) {
-  const r = "radius" in o ? o.radius : S.radius, today = new Date().getDay();
+  const r = "radius" in o ? o.radius : S.radius;
   return S.stores.filter(s => (!r || walk(s) <= r)
     && (o.anyType || !S.offCats.includes(catOf(s)) && !S.offPrices.includes(priceOf(s)))
-    && !s.closed.includes(today) && !passed.includes(s.id)
-    && (o.anySlot || fitsSlot(s))
+    && !passed.includes(s.id) && fitsSlot(s, o.anySlot ? "any" : S.slot)
     && (o.noSkip || !S.skip || !recentIds().includes(s.id)));
 }
 function chips(box, vals, off, key) {
@@ -1584,7 +1620,7 @@ function render() {
   $("sub").textContent = n ? (n > 1 ? "每家機率相同，按下開始轉轉看" : "只有一家，轉了也是它") : "";
   $("startLab").textContent = "起點：" + S.startType;
   $("skip").checked = S.skip;
-  $("slots").querySelectorAll("input").forEach(i => { i.checked = i.value === S.slot; if (i.value === "now") i.nextSibling.textContent = `現在（${MEALS[nowMeal()]}）`; });
+  $("slots").querySelectorAll("input").forEach(i => { i.checked = i.value === S.slot; if (i.value === "now") i.nextSibling.textContent = `現在（${isLate() ? "宵夜" : MEALS[nowMeal()]}）`; });
   $("dist").querySelectorAll("input").forEach(i => i.checked = +i.value === S.radius);
   const h = recentIds().map(id => S.stores.find(s => s.id === id)?.name).filter(Boolean).reverse();
   $("hist").textContent = h.length ? "最近抽過：" + h.join("、") : "";
@@ -1666,10 +1702,10 @@ function done(s) {
   S.hist = [...S.hist, s.id].slice(-10); save();
   const m = walk(s), ll = p => p.lat.toFixed(6) + "," + p.lng.toFixed(6);
   const nav = `https://www.google.com/maps/dir/?api=1&origin=${ll(S.start)}&destination=${encodeURIComponent(s.mapName || ll(s))}&travelmode=walking`;
-  const rows = [["類別", s.cat], ["價位", s.price], ["營業時間", s.hours || "未填，出發前請先確認"], ["公休日", closedText(s)], ["備註", s.note]].filter(r => r[1]);
+  const rows = [["類別", s.cat], ["價位", s.price], ["營業時間", todayText(s) || s.hours || "未填，出發前請先確認"], ["公休日", closedText(s)], ["備註", s.note]].filter(r => r[1]);
   $("v-result").innerHTML = `<div class="card"><span>今天就吃</span><h2 tabindex="-1">${esc(s.name)}</h2>
     <div class="big"><div><b>${fmtM(m)}</b>步行距離（估算）</div><div><b>${mins(m)} 分鐘</b>步行時間</div></div>
-    <dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join("")}</dl>
+    <dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${timeHTML(r[1])}</dd>`).join("")}</dl>
     <div class="row"><a class="btn main" target="_blank" rel="noopener" href="${esc(nav)}">導航過去</a><a class="btn" target="_blank" rel="noopener" href="${esc(placeUrl(s))}">看 Google 地圖</a>
     <button class="btn" id="again" type="button">再抽一次</button><button class="btn" id="rBack" type="button">調整條件</button></div></div>`;
   $("again").onclick = () => { // 重抽代表不想吃這家：不算抽過，這一輪也不再抽到
@@ -1777,6 +1813,7 @@ function openEdit(s) {
   putLL(s);
   $("f-closed").querySelectorAll("input").forEach(i => i.checked = (s.closed || []).includes(+i.value));
   $("f-meals").querySelectorAll("input").forEach(i => i.checked = (s.meals || []).includes(+i.value));
+  hoursHint();
   if (draft) draft.remove();
   draft = L.marker([s.lat, s.lng], {draggable: true, zIndexOffset: 2000, icon: L.divIcon({className: "", html: '<div class="pin draft">店</div>', iconSize: [34, 34]})}).addTo(map);
   draft.on("drag", () => putLL(draft.getLatLng()));
@@ -1787,6 +1824,13 @@ for (const k of ["f-lat", "f-lng"]) $(k).onchange = () => {
   const a = parseFloat($("f-lat").value), b = parseFloat($("f-lng").value);
   if (draft && validLL(a, b)) { draft.setLatLng([a, b]); map.panTo([a, b]); }
 };
+/* 邊打邊顯示讀到的營業時間，寫錯時看得出來 */
+function hoursHint() {
+  const s = {hours: $("f-hours").value.trim(), closed: [...$("f-closed").querySelectorAll(":checked")].map(i => +i.value)};
+  const t = s.hours && weekText(s);
+  $("f-hint").innerHTML = timeHTML(!s.hours ? "各天不同可以寫「週一至週五 11:00–20:00；週六、週日 10:00–21:00」。" : t ? "讀到的時間：" + t : "看不懂這段時間，抽選時會當作沒填。");
+}
+$("f-hours").oninput = $("f-closed").onchange = hoursHint;
 $("eCancel").onclick = () => view("stores");
 $("v-edit").onsubmit = e => {
   e.preventDefault();
