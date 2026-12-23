@@ -852,6 +852,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
     <fieldset><legend>適合時段</legend><div class="row" id="f-meals"></div><p class="sub">都不選就依類別判斷，例如早餐店只在早餐時段抽到。</p></fieldset>
     <fieldset><legend>公休日</legend><div class="row" id="f-closed"></div></fieldset>
     <div class="field"><label for="f-hours">營業時間</label><input id="f-hours" placeholder="例如 11:00–14:00、17:00–20:30" autocomplete="off"></div>
+    <div class="field"><label for="f-mapName">導航用店名</label><input id="f-mapName" placeholder="Google 地圖上的店名，留空就用座標導航" autocomplete="off"></div>
     <div class="field"><label for="f-url">Google 地圖連結</label><input id="f-url" type="url" inputmode="url" placeholder="https://" autocomplete="off"></div>
     <div class="field"><label for="f-note">備註</label><textarea id="f-note" rows="2"></textarea></div>
     <div class="two">
@@ -1231,125 +1232,87 @@ const PRICES = ["100 元以下", "100–200 元", "200–400 元", "400 元以�
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00";    // 「依現在時間」的時段分界
-const SEED = [ // 內建店家
-  {"name": "優米自助餐", "lat": 24.94246265297904, "lng": 121.36963524796342, "cat": "自助餐"},
-  {"name": "SUBWAY 三峽北大店", "lat": 24.94294175349012, "lng": 121.37261495488303, "cat": "速食輕食"},
-  {"name": "蕉ㄚ吐司", "lat": 24.94745411440344, "lng": 121.3734686716221, "cat": "早餐"},
-  {"name": "肯德基", "lat": 24.944877, "lng": 121.374126, "cat": "速食輕食"},
-  {"name": "すき家", "lat": 24.944648, "lng": 121.374303, "cat": "日式"},
-  {"name": "皇品加熱滷味", "lat": 24.943923, "lng": 121.373911, "cat": "滷味小吃"},
-  {"name": "韓一美食館", "lat": 24.943957, "lng": 121.373965, "cat": "韓式"},
-  {"name": "魔法義大利", "lat": 24.943987, "lng": 121.374019, "cat": "義式"},
-  {"name": "一条通", "lat": 24.944021, "lng": 121.374083, "cat": "日式"},
-  {"name": "巧食雞複合式餐飲 三峽北大店", "lat": 24.946418, "lng": 121.374035, "cat": "其他"},
-  {"name": "快樂懷舊排骨", "lat": 24.9437, "lng": 121.373461, "cat": "便當飯類"},
-  {"name": "呷尚宝", "lat": 24.943675, "lng": 121.373413, "cat": "早餐"},
-  {"name": "牛好吃", "lat": 24.943622, "lng": 121.373316, "cat": "其他"},
-  {"name": "21風味館", "lat": 24.944376, "lng": 121.374539, "cat": "速食輕食"},
-  {"name": "Pho Saigon", "lat": 24.945251, "lng": 121.374845, "cat": "東南亞"},
-  {"name": "梁社漢排骨", "lat": 24.944269, "lng": 121.374641, "cat": "便當飯類"},
-  {"name": "舞子拉麵二代", "lat": 24.946842, "lng": 121.373761, "cat": "日式"},
-  {"name": "rooster", "lat": 24.943417, "lng": 121.373391, "cat": "其他"},
-  {"name": "慢思 Amour.Sacrifice", "lat": 24.943369, "lng": 121.372935, "cat": "其他"},
-  {"name": "赤田屋咖哩", "lat": 24.943758, "lng": 121.374308, "cat": "日式"},
-  {"name": "雞肉本家", "lat": 24.943987, "lng": 121.37462, "cat": "其他"},
-  {"name": "帝一美食", "lat": 24.945845, "lng": 121.374974, "cat": "其他"},
-  {"name": "韓爆全天候拉麵補給站", "lat": 24.943286, "lng": 121.373482, "cat": "韓式"},
-  {"name": "麗媽四季火鍋", "lat": 24.943228, "lng": 121.37271, "cat": "火鍋"},
-  {"name": "大埔鐵板燒", "lat": 24.943923, "lng": 121.374652, "cat": "鐵板牛排"},
-  {"name": "大觀素苑", "lat": 24.947187, "lng": 121.373525, "cat": "蔬食"},
-  {"name": "阿勃勒泰式料理", "lat": 24.943855, "lng": 121.374705, "cat": "東南亞"},
-  {"name": "四海遊龍鍋貼專賣店", "lat": 24.943602, "lng": 121.374426, "cat": "麵食水餃"},
-  {"name": "泰鍋古意", "lat": 24.943062, "lng": 121.372533, "cat": "火鍋"},
-  {"name": "上水樸石火鍋", "lat": 24.943145, "lng": 121.373767, "cat": "火鍋"},
-  {"name": "憨吉朗 Brunch", "lat": 24.947338, "lng": 121.373509, "cat": "早午餐"},
-  {"name": "石樽 新日本料理", "lat": 24.945869, "lng": 121.375285, "cat": "日式"},
-  {"name": "怡蘭扁食", "lat": 24.943014, "lng": 121.37257, "cat": "麵食水餃"},
-  {"name": "御炸坊 手作炸物", "lat": 24.947372, "lng": 121.373488, "cat": "滷味小吃"},
-  {"name": "阿師炸雞屋", "lat": 24.94744, "lng": 121.373144, "cat": "滷味小吃"},
-  {"name": "La Olive綠橄欖創意蔬食料理", "lat": 24.943009, "lng": 121.37227, "cat": "蔬食"},
-  {"name": "蒸好吃", "lat": 24.944512, "lng": 121.375392, "cat": "其他"},
-  {"name": "大億美食", "lat": 24.94295, "lng": 121.372324, "cat": "其他"},
-  {"name": "頤園漢堡三明治", "lat": 24.947523, "lng": 121.373085, "cat": "早餐"},
-  {"name": "Qburger", "lat": 24.942965, "lng": 121.37219, "cat": "早餐"},
-  {"name": "珍膳美", "lat": 24.942907, "lng": 121.37235, "cat": "其他"},
-  {"name": "元爵味黃燜雞米飯", "lat": 24.943218, "lng": 121.374394, "cat": "便當飯類"},
-  {"name": "八方雲集", "lat": 24.943271, "lng": 121.374485, "cat": "麵食水餃"},
-  {"name": "８鍋小火鍋", "lat": 24.943135, "lng": 121.374266, "cat": "火鍋"},
-  {"name": "大口吃飯糰", "lat": 24.942921, "lng": 121.372104, "cat": "早餐"},
-  {"name": "早安美芝城", "lat": 24.945835, "lng": 121.375558, "cat": "早餐"},
-  {"name": "大雄日式料理店", "lat": 24.942809, "lng": 121.372409, "cat": "日式"},
-  {"name": "古飽食堂", "lat": 24.942824, "lng": 121.37367, "cat": "其他"},
-  {"name": "丐幫滷味 北大分舵", "lat": 24.947299, "lng": 121.37441, "cat": "滷味小吃"},
-  {"name": "樂芙漢堡", "lat": 24.947406, "lng": 121.374357, "cat": "速食輕食"},
-  {"name": "鍋媽精緻火鍋", "lat": 24.943028, "lng": 121.374464, "cat": "火鍋"},
-  {"name": "甘泉魚麵 三峽北大店", "lat": 24.947498, "lng": 121.374298, "cat": "麵食水餃"},
-  {"name": "李記大腸蚵仔麵線", "lat": 24.9478, "lng": 121.372871, "cat": "麵食水餃"},
-  {"name": "GI GO GI 吉購吉 三峽北大店", "lat": 24.947245, "lng": 121.374754, "cat": "其他"},
-  {"name": "漢堡大師三峽國際店", "lat": 24.942595, "lng": 121.373391, "cat": "速食輕食"},
-  {"name": "４Ｕ４Ｕ", "lat": 24.942795, "lng": 121.37418, "cat": "其他"},
-  {"name": "吳二", "lat": 24.942561, "lng": 121.372608, "cat": "其他"},
-  {"name": "福勝亭", "lat": 24.943033, "lng": 121.374738, "cat": "日式"},
-  {"name": "瑞麟美而美", "lat": 24.944872, "lng": 121.375929, "cat": "早餐"},
-  {"name": "俠客早午餐", "lat": 24.942508, "lng": 121.372645, "cat": "早午餐"},
-  {"name": "伊朶義式小廚", "lat": 24.942435, "lng": 121.373096, "cat": "義式"},
-  {"name": "孫東寶台式牛排", "lat": 24.94297, "lng": 121.374781, "cat": "鐵板牛排"},
-  {"name": "益柔廚房", "lat": 24.94796, "lng": 121.372672, "cat": "其他"},
-  {"name": "在心蛋餅舖", "lat": 24.942498, "lng": 121.373724, "cat": "早餐"},
-  {"name": "蛋白盒子", "lat": 24.942406, "lng": 121.372726, "cat": "其他"},
-  {"name": "龍天廚 台灣料理", "lat": 24.942435, "lng": 121.373767, "cat": "其他"},
-  {"name": "魯都香", "lat": 24.942372, "lng": 121.373515, "cat": "滷味小吃"},
-  {"name": "賣烤么", "lat": 24.942342, "lng": 121.373311, "cat": "其他"},
-  {"name": "Q娃之滷 北大直營店", "lat": 24.94495, "lng": 121.376132, "cat": "滷味小吃"},
-  {"name": "三峽冰鎮 北大店", "lat": 24.947892, "lng": 121.37411, "cat": "滷味小吃"},
-  {"name": "鳥鳴子雞白湯ラーメン", "lat": 24.942313, "lng": 121.373552, "cat": "日式"},
-  {"name": "採色餃點", "lat": 24.945256, "lng": 121.376202, "cat": "麵食水餃"},
-  {"name": "隨緣麵食館", "lat": 24.942381, "lng": 121.373987, "cat": "麵食水餃"},
-  {"name": "泰味先", "lat": 24.942211, "lng": 121.373697, "cat": "東南亞"},
-  {"name": "Pho Saigon", "lat": 24.942732, "lng": 121.374968, "cat": "東南亞"},
-  {"name": "旧池屋咖哩豬排", "lat": 24.942119, "lng": 121.373536, "cat": "日式"},
-  {"name": "老師傅牛肉麵", "lat": 24.94209, "lng": 121.372538, "cat": "麵食水餃"},
-  {"name": "巷仔內飯、麵小館", "lat": 24.945353, "lng": 121.376476, "cat": "麵食水餃"},
-  {"name": "台灣Ｇ湯", "lat": 24.942493, "lng": 121.374829, "cat": "其他"},
-  {"name": "夯牛屋", "lat": 24.942017, "lng": 121.37271, "cat": "其他"},
-  {"name": "勝博殿", "lat": 24.942372, "lng": 121.374722, "cat": "日式"},
-  {"name": "湘泊苑", "lat": 24.941958, "lng": 121.372608, "cat": "其他"},
-  {"name": "皇排正港味", "lat": 24.941983, "lng": 121.372345, "cat": "其他"},
-  {"name": "紅塵熱炒", "lat": 24.941914, "lng": 121.373107, "cat": "其他"},
-  {"name": "白甘蔗牛肉麵", "lat": 24.941895, "lng": 121.372506, "cat": "麵食水餃"},
-  {"name": "半扮鍋苑", "lat": 24.941919, "lng": 121.372232, "cat": "火鍋"},
-  {"name": "找光頭早餐", "lat": 24.941846, "lng": 121.37316, "cat": "早餐"},
-  {"name": "士林烤肉飯", "lat": 24.941841, "lng": 121.373477, "cat": "便當飯類"},
-  {"name": "上米池上便當", "lat": 24.948437, "lng": 121.374089, "cat": "便當飯類"},
-  {"name": "韓讚", "lat": 24.941837, "lng": 121.372393, "cat": "韓式"},
-  {"name": "燕子的窩", "lat": 24.941871, "lng": 121.372157, "cat": "其他"},
-  {"name": "北大雞排", "lat": 24.941773, "lng": 121.373214, "cat": "滷味小吃"},
-  {"name": "錢都日式刷刷鍋", "lat": 24.942639, "lng": 121.375655, "cat": "火鍋"},
-  {"name": "定食8", "lat": 24.94261, "lng": 121.375698, "cat": "日式"},
-  {"name": "爭鮮迴轉壽司", "lat": 24.942581, "lng": 121.375719, "cat": "日式"},
-  {"name": "紫苑潮州砂鍋粥", "lat": 24.94495, "lng": 121.376969, "cat": "其他"},
-  {"name": "麥當勞", "lat": 24.94224, "lng": 121.375349, "cat": "速食輕食"},
-  {"name": "韓濤館韓式烤肉", "lat": 24.942527, "lng": 121.375751, "cat": "韓式"},
-  {"name": "鬍鬚張", "lat": 24.941948, "lng": 121.375, "cat": "便當飯類"},
-  {"name": "京簡康", "lat": 24.9419, "lng": 121.374952, "cat": "其他"},
-  {"name": "聯華港式燒臘", "lat": 24.943456, "lng": 121.376653, "cat": "便當飯類"},
-  {"name": "能量小姐", "lat": 24.941817, "lng": 121.37484, "cat": "其他"},
-  {"name": "五花馬水餃館 三峽大學門市", "lat": 24.942411, "lng": 121.375816, "cat": "麵食水餃"},
-  {"name": "坐一下吧", "lat": 24.941535, "lng": 121.371251, "cat": "其他"},
-  {"name": "波之家石鍋料理", "lat": 24.942459, "lng": 121.369631, "cat": "韓式"},
-  {"name": "嘉一自助餐", "lat": 24.94654, "lng": 121.377221, "cat": "自助餐"},
-  {"name": "北大精緻自助餐", "lat": 24.946151, "lng": 121.377414, "cat": "自助餐"},
-  {"name": "Thai Le 泰料", "lat": 24.942411, "lng": 121.369582, "cat": "東南亞"},
-  {"name": "雞舍", "lat": 24.948768, "lng": 121.375306, "cat": "其他"},
-  {"name": "北大萬寶133", "lat": 24.945086, "lng": 121.377543, "cat": "其他"},
-  {"name": "台越小吃店", "lat": 24.941934, "lng": 121.376116, "cat": "東南亞"},
-  {"name": "花time廚房", "lat": 24.945212, "lng": 121.377828, "cat": "其他"},
-  {"name": "西堤", "lat": 24.944166, "lng": 121.378241, "cat": "鐵板牛排"},
-  {"name": "璽恩軒蔬食", "lat": 24.941233, "lng": 121.376213, "cat": "蔬食"},
-  {"name": "聚 日式鍋物", "lat": 24.944225, "lng": 121.378326, "cat": "火鍋"},
-  {"name": "品田牧場", "lat": 24.944132, "lng": 121.378343, "cat": "日式"},
-  {"name": "荻屋", "lat": 24.944079, "lng": 121.378343, "cat": "其他"},
-  {"name": "好粥到平價清粥小菜", "lat": 24.943972, "lng": 121.3786, "cat": "其他"}
+const SEED = [ // 內建店家；mapName 是 Google 地圖上的店名，導航用
+  {"name": "優米自助餐", "lat": 24.94246265297904, "lng": 121.36963524796342, "cat": "自助餐", "mapName": "優米自助餐 新北市三峽區"},
+  {"name": "SUBWAY 三峽北大店", "lat": 24.94294175349012, "lng": 121.37261495488303, "cat": "速食輕食", "mapName": "SUBWAY 三峽北大店 新北市三峽區"},
+  {"name": "蕉ㄚ吐司", "lat": 24.94745411440344, "lng": 121.3734686716221, "cat": "早餐", "mapName": "蕉ㄚ吐司 新北市三峽區"},
+  {"name": "肯德基", "lat": 24.944877, "lng": 121.374126, "cat": "速食輕食", "mapName": "肯德基KFC-三峽北大餐廳 新北市三峽區"},
+  {"name": "すき家", "lat": 24.944648, "lng": 121.374303, "cat": "日式", "mapName": "すき家Sukiya 三峽店 新北市三峽區"},
+  {"name": "皇品滷味", "lat": 24.943923, "lng": 121.373911, "cat": "滷味小吃", "mapName": "皇品滷味 新北市三峽區"},
+  {"name": "韓一美食館", "lat": 24.943957, "lng": 121.373965, "cat": "韓式", "mapName": "韓一美食館(北大店) 新北市三峽區"},
+  {"name": "魔法義大利", "lat": 24.943987, "lng": 121.374019, "cat": "義式", "mapName": "魔法義大利 新北市三峽區"},
+  {"name": "一条通", "lat": 24.944021, "lng": 121.374083, "cat": "日式", "mapName": "一条通 三峽門市 新北市三峽區"},
+  {"name": "快樂懷舊排骨", "lat": 24.9437, "lng": 121.373461, "cat": "便當飯類", "mapName": "快樂懷舊排骨 新北市三峽區"},
+  {"name": "呷尚寶 北大店", "lat": 24.943675, "lng": 121.373413, "cat": "早餐", "mapName": "JSP 呷尚寶北大店 新北市三峽區"},
+  {"name": "牛好吃", "lat": 24.943622, "lng": 121.373316, "cat": "其他", "mapName": "牛好吃-三峽旗艦店 新北市三峽區"},
+  {"name": "21風味館", "lat": 24.944376, "lng": 121.374539, "cat": "速食輕食", "mapName": "21Plus 21風味館 三峽北大門市 新北市三峽區"},
+  {"name": "Pho Saigon", "lat": 24.945251, "lng": 121.374845, "cat": "東南亞", "mapName": "PHO SAIGON 西貢經典美食 新北市三峽區"},
+  {"name": "梁社漢排骨", "lat": 24.944269, "lng": 121.374641, "cat": "便當飯類", "mapName": "梁社漢排骨-三峽大學店 新北市三峽區"},
+  {"name": "赤田屋咖哩飯", "lat": 24.943758, "lng": 121.374308, "cat": "日式", "mapName": "赤田屋咖哩飯 新北市三峽區"},
+  {"name": "雞肉本家", "lat": 24.943987, "lng": 121.37462, "cat": "便當飯類", "mapName": "雞肉本家 三峽店 新北市三峽區"},
+  {"name": "帝一美食", "lat": 24.945845, "lng": 121.374974, "cat": "其他", "mapName": "帝一美食 新北市三峽區"},
+  {"name": "麗媽四季火鍋", "lat": 24.943228, "lng": 121.37271, "cat": "火鍋", "mapName": "麗媽四季火鍋 三峽北大國際店 新北市三峽區"},
+  {"name": "大埔鐵板燒", "lat": 24.943923, "lng": 121.374652, "cat": "鐵板牛排", "mapName": "大埔鐵板燒 新北市三峽區"},
+  {"name": "阿勃勒泰式料理", "lat": 24.943855, "lng": 121.374705, "cat": "東南亞", "mapName": "阿勃勒泰式料理（大學店） 新北市三峽區"},
+  {"name": "四海遊龍鍋貼專賣店", "lat": 24.943602, "lng": 121.374426, "cat": "麵食水餃", "mapName": "四海遊龍 三峽北大店 新北市三峽區"},
+  {"name": "泰鍋古藝", "lat": 24.943062, "lng": 121.372533, "cat": "火鍋", "mapName": "泰鍋古藝（北大店） 新北市三峽區"},
+  {"name": "上水樸石火鍋", "lat": 24.943145, "lng": 121.373767, "cat": "火鍋", "mapName": "上水樸石 新北市三峽區"},
+  {"name": "怡蘭扁食", "lat": 24.943014, "lng": 121.37257, "cat": "麵食水餃", "mapName": "怡蘭扁食 新北市三峽區"},
+  {"name": "La Olive綠橄欖創意蔬食料理", "lat": 24.943009, "lng": 121.37227, "cat": "蔬食", "mapName": "La Olive綠橄欖創意蔬食料理 新北市三峽區"},
+  {"name": "蒸好吃 大觀店", "lat": 24.944512, "lng": 121.375392, "cat": "其他", "mapName": "蒸好吃-大觀店 新北市三峽區"},
+  {"name": "大億美食", "lat": 24.94295, "lng": 121.372324, "cat": "其他", "mapName": "大億美食 新北市三峽區"},
+  {"name": "頤園漢堡三明治", "lat": 24.9471, "lng": 121.3734, "cat": "早餐", "mapName": "頤園漢堡三明治 新北市三峽區"},
+  {"name": "Q Burger", "lat": 24.942965, "lng": 121.37219, "cat": "早餐", "mapName": "Q Burger 三峽北大店 新北市三峽區"},
+  {"name": "珍膳美", "lat": 24.942907, "lng": 121.37235, "cat": "其他", "mapName": "珍膳美 新北市三峽區"},
+  {"name": "元爵味黃燜雞米飯", "lat": 24.943218, "lng": 121.374394, "cat": "便當飯類", "mapName": "元爵味黃燜雞米飯 新北市三峽區"},
+  {"name": "八方雲集", "lat": 24.943271, "lng": 121.374485, "cat": "麵食水餃", "mapName": "八方雲集 三峽國際店 新北市三峽區"},
+  {"name": "八鍋小火鍋", "lat": 24.943135, "lng": 121.374266, "cat": "火鍋", "mapName": "八鍋小火鍋（北大店） 新北市三峽區"},
+  {"name": "大口吃飯糰", "lat": 24.942921, "lng": 121.372104, "cat": "早餐", "mapName": "大口吃飯糰 新北市三峽區"},
+  {"name": "早安美芝城", "lat": 24.946418, "lng": 121.374035, "cat": "早餐", "mapName": "早安美芝城三峽大觀概念店 新北市三峽區"},
+  {"name": "大雄日式料理店", "lat": 24.942809, "lng": 121.372409, "cat": "日式", "mapName": "大雄料理店 新北市三峽區"},
+  {"name": "古飽食堂", "lat": 24.942824, "lng": 121.37367, "cat": "其他", "mapName": "古飽食堂 新北市三峽區"},
+  {"name": "丐幫滷味 北大分舵", "lat": 24.947299, "lng": 121.37441, "cat": "滷味小吃", "mapName": "丐幫滷味-三峽北大分舵 新北市三峽區"},
+  {"name": "早安", "lat": 24.947406, "lng": 121.374357, "cat": "早餐", "mapName": "早安 大德路479號 新北市三峽區"},
+  {"name": "鍋媽精緻火鍋", "lat": 24.943028, "lng": 121.374464, "cat": "火鍋", "mapName": "鍋媽精緻小火鍋（北大店） 新北市三峽區"},
+  {"name": "甘泉魚麵 三峽北大店", "lat": 24.947498, "lng": 121.374298, "cat": "麵食水餃", "mapName": "甘泉魚麵北大店 新北市三峽區"},
+  {"name": "李記大腸蚵仔麵線", "lat": 24.9478, "lng": 121.372871, "cat": "麵食水餃", "mapName": "李記大腸蚵仔麵線 新北市三峽區"},
+  {"name": "吉購吉 北大店", "lat": 24.947245, "lng": 121.374754, "cat": "日式", "mapName": "吉購吉日式丼飯茶飲北大店 新北市三峽區"},
+  {"name": "漢堡大師三峽國際店", "lat": 24.942595, "lng": 121.373391, "cat": "速食輕食", "mapName": "漢堡大師 新北市三峽區"},
+  {"name": "吳二麻辣鴨血", "lat": 24.942561, "lng": 121.372608, "cat": "其他", "mapName": "吳二麻辣鴨血(三峽北大店) 新北市三峽區"},
+  {"name": "福勝亭", "lat": 24.943033, "lng": 121.374738, "cat": "日式", "mapName": "福勝亭三峽店 新北市三峽區"},
+  {"name": "瑞麟美而美", "lat": 24.944872, "lng": 121.375929, "cat": "早餐", "mapName": "瑞麟美而美早餐 大德路137號 新北市三峽區"},
+  {"name": "峽客早午餐", "lat": 24.942508, "lng": 121.372645, "cat": "早午餐", "mapName": "峽客早午餐 新北市三峽區"},
+  {"name": "伊垛義式小廚", "lat": 24.942435, "lng": 121.373096, "cat": "義式", "mapName": "伊垛義式小廚 新北市三峽區"},
+  {"name": "孫東寶台式牛排", "lat": 24.94297, "lng": 121.374781, "cat": "鐵板牛排", "mapName": "孫東寶台式牛排教父 三峽大學店 新北市三峽區"},
+  {"name": "益柔廚房", "lat": 24.94796, "lng": 121.372672, "cat": "其他", "mapName": "益柔廚房 新北市三峽區"},
+  {"name": "在心蛋餅舖", "lat": 24.942498, "lng": 121.373724, "cat": "早餐", "mapName": "在心蛋餅舖 新北市三峽區"},
+  {"name": "魯都香", "lat": 24.942372, "lng": 121.373515, "cat": "滷味小吃", "mapName": "魯都香北大店 新北市三峽區"},
+  {"name": "賣烤么", "lat": 24.942342, "lng": 121.373311, "cat": "燒烤", "mapName": "賣烤么平價燒烤店 新北市三峽區"},
+  {"name": "三峽冰鎮 北大店", "lat": 24.947892, "lng": 121.37411, "cat": "滷味小吃", "mapName": "三峽冰鎮-北大店 新北市三峽區"},
+  {"name": "鳥鳴子雞白湯ラーメン", "lat": 24.942313, "lng": 121.373552, "cat": "日式", "mapName": "鳥鳴子雞白湯ラーメン 新北市三峽區"},
+  {"name": "隨園麵食館", "lat": 24.942381, "lng": 121.373987, "cat": "麵食水餃", "mapName": "隨園麵食館 新北市三峽區"},
+  {"name": "泰味先", "lat": 24.942211, "lng": 121.373697, "cat": "東南亞", "mapName": "泰味先『北大商場內』 新北市三峽區"},
+  {"name": "台灣Ｇ湯", "lat": 24.942493, "lng": 121.374829, "cat": "其他", "mapName": "台灣G湯-三峽北大店 新北市三峽區"},
+  {"name": "夯牛屋", "lat": 24.942017, "lng": 121.37271, "cat": "其他", "mapName": "夯牛屋 新北市三峽區"},
+  {"name": "勝博殿", "lat": 24.942372, "lng": 121.374722, "cat": "日式", "mapName": "勝博殿 三峽北大店 新北市三峽區"},
+  {"name": "湘泊苑", "lat": 24.941958, "lng": 121.372608, "cat": "其他", "mapName": "三峽北大湘泊苑 新北市三峽區"},
+  {"name": "皇牌正港味餐廳", "lat": 24.941983, "lng": 121.372345, "cat": "其他", "mapName": "皇牌正港味餐廳 (三峽店) 新北市三峽區"},
+  {"name": "白甘蔗牛肉麵", "lat": 24.941895, "lng": 121.372506, "cat": "麵食水餃", "mapName": "白甘蔗創意牛肉麵 新北市三峽區"},
+  {"name": "韓讚", "lat": 24.941837, "lng": 121.372393, "cat": "韓式", "mapName": "韓讚-三峽韓式料理 新北市三峽區"},
+  {"name": "燕子的窩", "lat": 24.9413, "lng": 121.3745, "cat": "其他", "mapName": "燕子的窩 學成路226號 新北市三峽區"},
+  {"name": "北大雞排", "lat": 24.941773, "lng": 121.373214, "cat": "滷味小吃", "mapName": "北大雞排 新北市三峽區"},
+  {"name": "錢都日式涮涮鍋", "lat": 24.942639, "lng": 121.375655, "cat": "火鍋", "mapName": "錢都日式涮涮鍋-三峽北大店 新北市三峽區"},
+  {"name": "爭鮮迴轉壽司", "lat": 24.942581, "lng": 121.375719, "cat": "日式", "mapName": "爭鮮迴轉壽司-三峽北大店 新北市三峽區"},
+  {"name": "麥當勞", "lat": 24.94224, "lng": 121.375349, "cat": "速食輕食", "mapName": "麥當勞-三峽學成餐廳 新北市三峽區"},
+  {"name": "韓燒 銅盤烤肉", "lat": 24.942527, "lng": 121.375751, "cat": "韓式", "mapName": "韓燒 銅盤烤肉 新北市三峽區"},
+  {"name": "鬍鬚張", "lat": 24.941948, "lng": 121.375, "cat": "便當飯類", "mapName": "鬍鬚張魯肉飯 三峽北大店 新北市三峽區"},
+  {"name": "京簡康", "lat": 24.9419, "lng": 121.374952, "cat": "其他", "mapName": "京簡康(三峽北大店) 新北市三峽區"},
+  {"name": "能量小姐", "lat": 24.941817, "lng": 121.37484, "cat": "便當飯類", "mapName": "Miss Energy 能量小姐 三峽北大 新北市三峽區"},
+  {"name": "坐一下吧", "lat": 24.941535, "lng": 121.371251, "cat": "日式", "mapName": "坐一下吧 新北市三峽區"},
+  {"name": "珍城自助餐 大義店", "lat": 24.946151, "lng": 121.377414, "cat": "自助餐", "mapName": "珍城自助餐（大義店） 新北市三峽區"},
+  {"name": "西堤", "lat": 24.944166, "lng": 121.378241, "cat": "鐵板牛排", "mapName": "TASTY西堤牛排 三峽學成店 新北市三峽區"},
+  {"name": "璽恩軒蔬食", "lat": 24.941233, "lng": 121.376213, "cat": "蔬食", "mapName": "璽恩軒蔬食 新北市三峽區"},
+  {"name": "聚 日式鍋物", "lat": 24.944225, "lng": 121.378326, "cat": "火鍋", "mapName": "聚 日式鍋物 台北三峽店 新北市三峽區"}
 ];
 const COLORS = ["#d7263d","#1b5fd1","#0b7a50","#7a2fb8","#b34700","#007a87","#c2186b"];
 const DAYS = "日一二三四五六", NIL = "未填";
@@ -1375,7 +1338,7 @@ let S = {stores: null, start: null, startType: START_NAME, hidden: [], radius: 8
 let saveOK = true;
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { saveOK = false; }
 if (!Array.isArray(S.stores)) S.stores = SEED.map(asShared);
-S.stores = S.stores.map(s => ({...s, meals: normMeals(s.meals)})); // 舊版存的店家沒有時段欄位
+S.stores = S.stores.map(s => ({...s, meals: normMeals(s.meals), mapName: s.mapName || ""})); // 舊版存的店家沒有這些欄位
 if (!["now", "0", "1", "2", "any"].includes(S.slot)) S.slot = "now";
 if (!S.start) S.start = {...DEFAULT_START};
 function save() {
@@ -1384,7 +1347,7 @@ function save() {
 }
 function sharedId(o) { return "s:" + String(o.name).trim() + "@" + (+o.lat).toFixed(5) + "," + (+o.lng).toFixed(5); }
 function asShared(o) { return {...clean(o), id: sharedId(o), shared: true}; }
-const sameData = (a, b) => ["name", "cat", "price", "hours", "url", "note"].every(k => a[k] === b[k]) && a.closed.join() === b.closed.join() && a.meals.join() === b.meals.join()
+const sameData = (a, b) => ["name", "cat", "price", "hours", "url", "note", "mapName"].every(k => a[k] === b[k]) && a.closed.join() === b.closed.join() && a.meals.join() === b.meals.join()
   && Math.abs(a.lat - b.lat) < 2e-6 && Math.abs(a.lng - b.lng) < 2e-6;
 /* 把最新的共用清單併入：內容相同的個人店家併回共用；改過的以個人版本為準；刪過的不再出現 */
 function mergeShared(list) {
@@ -1409,7 +1372,7 @@ function loadShared() {
 }
 function clean(o) {
   return {id: o.id || uid(), name: String(o.name || "").trim(), lat: +o.lat, lng: +o.lng, cat: String(o.cat || "").trim(),
-    price: normPrice(o.price), closed: normClosed(o.closed), meals: normMeals(o.meals), hours: String(o.hours || "").trim(), url: safeUrl(String(o.url || "")), note: String(o.note || "").trim()};
+    price: normPrice(o.price), closed: normClosed(o.closed), meals: normMeals(o.meals), hours: String(o.hours || "").trim(), url: safeUrl(String(o.url || "")), note: String(o.note || "").trim(), mapName: String(o.mapName || "").trim()};
 }
 function normPrice(v) {
   v = String(v ?? "").trim();
@@ -1671,7 +1634,7 @@ function done(s) {
   document.body.classList.remove("spinning"); document.body.classList.add("won");
   S.hist = [...S.hist, s.id].slice(-3); save();
   const m = walk(s), ll = p => p.lat.toFixed(6) + "," + p.lng.toFixed(6);
-  const nav = `https://www.google.com/maps/dir/?api=1&origin=${ll(S.start)}&destination=${ll(s)}&travelmode=walking`;
+  const nav = `https://www.google.com/maps/dir/?api=1&origin=${ll(S.start)}&destination=${encodeURIComponent(s.mapName || ll(s))}&travelmode=walking`;
   const rows = [["類別", s.cat], ["價位", s.price], ["營業時間", s.hours || "未填，出發前請先確認"], ["公休日", closedText(s)], ["備註", s.note]].filter(r => r[1]);
   $("v-result").innerHTML = `<div class="card"><span>今天就吃</span><h2 tabindex="-1">${esc(s.name)}</h2>
     <div class="big"><div><b>${fmtM(m)}</b>步行距離（估算）</div><div><b>${mins(m)} 分鐘</b>步行時間</div></div>
@@ -1774,7 +1737,7 @@ function openEdit(s) {
   const ps = ["", ...PRICES]; if (s.price && !ps.includes(s.price)) ps.push(s.price);
   $("f-price").innerHTML = ps.map(p => `<option value="${esc(p)}">${esc(p || NIL)}</option>`).join("");
   $("catlist").innerHTML = [...new Set([...S.stores.map(x => x.cat).filter(Boolean), "早餐", "早午餐", "便當", "麵食", "小吃", "火鍋", "日式", "咖啡輕食"])].map(c => `<option value="${esc(c)}">`).join("");
-  for (const k of ["name", "cat", "price", "hours", "url", "note"]) $("f-" + k).value = s[k] || "";
+  for (const k of ["name", "cat", "price", "hours", "url", "note", "mapName"]) $("f-" + k).value = s[k] || "";
   putLL(s);
   $("f-closed").querySelectorAll("input").forEach(i => i.checked = (s.closed || []).includes(+i.value));
   $("f-meals").querySelectorAll("input").forEach(i => i.checked = (s.meals || []).includes(+i.value));
@@ -1793,7 +1756,7 @@ $("v-edit").onsubmit = e => {
   e.preventDefault();
   const o = {id: editing?.id, closed: [...$("f-closed").querySelectorAll(":checked")].map(i => +i.value),
     meals: [...$("f-meals").querySelectorAll(":checked")].map(i => +i.value)};
-  for (const k of ["name", "cat", "price", "hours", "url", "note"]) o[k] = $("f-" + k).value;
+  for (const k of ["name", "cat", "price", "hours", "url", "note", "mapName"]) o[k] = $("f-" + k).value;
   o.lat = parseFloat($("f-lat").value); o.lng = parseFloat($("f-lng").value);
   const err = !o.name.trim() ? ["請填店名", "f-name"] : !validLL(o.lat, o.lng) ? ["緯度或經度不正確", "f-lat"]
     : o.url.trim() && !safeUrl(o.url) ? ["Google 地圖連結要以 https:// 開頭", "f-url"] : null;
@@ -1919,7 +1882,7 @@ $("nAdd").onclick = () => {
 /* ===== 匯入匯出 ===== */
 const ALIAS = {name: ["店名", "名稱", "店家", "name", "title"], cat: ["類別", "分類", "種類", "category", "cat", "type"], price: ["價位", "價格", "price"],
   closed: ["公休日", "公休", "店休", "closed"], meals: ["適合時段", "時段", "meals"], hours: ["營業時間", "時間", "hours"], url: ["google地圖連結", "google地圖", "地圖連結", "連結", "網址", "url", "link"],
-  note: ["備註", "說明", "note", "notes", "description"], lat: ["緯度", "lat", "latitude", "y"], lng: ["經度", "lng", "lon", "long", "longitude", "x"]};
+  mapName: ["導航用店名", "mapname"], note: ["備註", "說明", "note", "notes", "description"], lat: ["緯度", "lat", "latitude", "y"], lng: ["經度", "lng", "lon", "long", "longitude", "x"]};
 const keyOf = h => { h = String(h).replace(/\s/g, "").toLowerCase(); return Object.keys(ALIAS).find(k => ALIAS[k].includes(h)); };
 function parseCSV(t) {
   t = t.replace(/^\uFEFF/, "");
@@ -1979,7 +1942,7 @@ function download(name, text, type) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const toGeo = () => ({type: "FeatureCollection", features: S.stores.map(s => ({type: "Feature", geometry: {type: "Point", coordinates: [s.lng, s.lat]},
-  properties: {name: s.name, category: s.cat, price: s.price, closed: closedText(s), meals: mealsText(s), hours: s.hours, url: s.url, note: s.note}}))});
+  properties: {name: s.name, category: s.cat, price: s.price, closed: closedText(s), meals: mealsText(s), hours: s.hours, url: s.url, note: s.note, mapName: s.mapName}}))});
 $("exp").onclick = () => download("stores.geojson", JSON.stringify(toGeo(), null, 2), "application/geo+json");
 $("tpl").onclick = () => download("店家範本.csv", "\uFEFF店名,緯度,經度,類別,價位,公休日,適合時段,營業時間,Google地圖連結,備註\r\n範例小吃店,24.943389,121.371333,小吃,100 元以下,週一、週三,午餐、晚餐,11:00–20:00,,這列是範例，請刪除\r\n", "text/csv");
 
