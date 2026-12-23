@@ -820,8 +820,6 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .menu-fit b{margin-right:8px;white-space:nowrap}
 </style>
 <style>/* 預算（主串） */
-.chip input:disabled{cursor:default}
-.chip input:disabled+span{opacity:.45}
 #budget{gap:6px}#budget .chip span{padding:6px 10px}
 #looseBox{margin:8px 0 0}
 </style>
@@ -853,7 +851,6 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
         <div class="row"><button class="btn" id="sLoc" type="button">用目前位置</button><button class="btn" id="sMap" type="button">點地圖選</button><button class="btn" id="sDef" type="button">回預設</button></div></div>
       <fieldset><legend>用餐時段</legend><div class="row" id="slots"></div></fieldset>
       <fieldset><legend>類別</legend><div class="mini"><button id="catAll" type="button">全選</button><button id="catNone" type="button">全不選</button></div><div class="row" id="cats"></div></fieldset>
-      <fieldset><legend>價位</legend><div class="row" id="prices"></div></fieldset>
       <label class="check"><input type="checkbox" id="skip"><span>排除最近 3 次抽過的店</span></label>
       <p class="sub" id="hist"></p>
       <p class="sub">店家名單整理自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 貢獻者</a>，並對照 Google 地圖補充。營業時間和價位查於 2026 年 12 月，國定假日可能不同，價格也可能調整，出發前請先確認。<span id="ver"></span></p>
@@ -1278,7 +1275,7 @@ const HOP_MS = 130;        // 跳動間隔
 const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 粗略價位：Google 地圖上多數人回報的每人花費，不是菜單價
 const OLD_PRICES = {"100 元以下": 0, "100–200 元": 0, "400 元以上": 2}; // 舊版的價位分級，換算成新的
 const BUDGETS = [80, 100, 150, 200, 300]; // 首頁的每人預算上限（元，含上限）
-const VERSION = "2026-12-23.1";
+const VERSION = "2026-12-24.1";
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
@@ -1663,7 +1660,7 @@ const noneExtras = () => EXT.none.flatMap(f => f() || []);
 
 /* ===== 狀態與儲存 ===== */
 const KEY = "eat-today-shared-v1";
-let S = {stores: null, start: null, startType: START_NAME, hidden: [], radius: 800, slot: "now", offCats: [], offPrices: [], budget: 0, budgetLoose: false, skip: false, hist: [], base: ""};
+let S = {stores: null, start: null, startType: START_NAME, hidden: [], radius: 800, slot: "now", offCats: [], budget: 0, budgetLoose: false, skip: false, hist: [], base: ""};
 let saveOK = true;
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { saveOK = false; }
 if (!Array.isArray(S.stores)) S.stores = SEED.map(asShared);
@@ -1925,15 +1922,15 @@ new ResizeObserver(() => {
 }).observe(frame);
 
 /* ===== 篩選 ===== */
-const catOf = s => s.cat || NIL, priceOf = s => s.price || NIL;
+const catOf = s => s.cat || NIL;
 const recentIds = () => S.hist.slice(-3);
 let passed = []; // 這一輪按「再抽一次」跳過的店
 const noCat = () => S.stores.length > 0 && S.stores.every(s => S.offCats.includes(catOf(s)));
 /* 這次篩選用的條件：o 裡有就用 o，沒有才用 S，所以可以拿假設的條件來算家數 */
 function cond(o = {}) {
-  const c = {radius: S.radius, slot: S.slot, offCats: S.offCats, offPrices: S.offPrices, budget: S.budget, budgetLoose: S.budgetLoose, skip: S.skip, ...o};
+  const c = {radius: S.radius, slot: S.slot, offCats: S.offCats, budget: S.budget, budgetLoose: S.budgetLoose, skip: S.skip, ...o};
   if (o.anySlot) c.slot = "any";
-  if (o.anyType) c.offCats = c.offPrices = [];
+  if (o.anyType) c.offCats = [];
   if (o.noSkip) c.skip = false;
   EXT.cond.forEach(f => f(c, o));
   return c;
@@ -1941,7 +1938,7 @@ function cond(o = {}) {
 function eligible(o = {}) {
   const c = cond(o);
   return S.stores.filter(s => (!c.radius || walk(s) <= c.radius)
-    && !c.offCats.includes(catOf(s)) && (c.budget ? budgetPass(s, c) : !c.offPrices.includes(priceOf(s))) // 有選預算就不看價位區間，免得兩套條件互相卡住
+    && !c.offCats.includes(catOf(s)) && (!c.budget || budgetPass(s, c)) // 金額只看每人預算上限；舊版的價位區間設定（S.offPrices）不再影響候選
     && !passed.includes(s.id) && (c.noSlot || fitsSlot(s, c.slot)) // noSlot 只用來算「幾點開門」之類的提示，不拿來抽
     && (!c.skip || !recentIds().includes(s.id))
     && EXT.filter.every(f => f(s, c)));
@@ -1955,13 +1952,11 @@ function render() {
   EXT.sync.forEach(f => f());
   save(); drawnAt = Date.now();
   const cats = [...new Set(S.stores.map(catOf))].sort((a, b) => (a === NIL) - (b === NIL) || a.localeCompare(b, "zh-Hant"));
-  const prices = [...new Set(S.stores.map(priceOf))], rank = p => p === NIL ? 99 : PRICES.includes(p) ? PRICES.indexOf(p) : 50;
-  prices.sort((a, b) => rank(a) - rank(b));
   // 清掉已不存在的篩選值，避免看不見的條件繼續作用
-  S.offCats = S.offCats.filter(c => cats.includes(c)); S.offPrices = S.offPrices.filter(p => prices.includes(p));
-  if (cats.length < 2) S.offCats = []; if (prices.length < 2) S.offPrices = [];
-  const hold = document.activeElement, box = hold?.closest?.("#cats,#prices")?.id, val = hold?.value;
-  chips($("cats"), cats, S.offCats, "offCats"); chips($("prices"), prices, S.offPrices, "offPrices");
+  S.offCats = S.offCats.filter(c => cats.includes(c));
+  if (cats.length < 2) S.offCats = [];
+  const hold = document.activeElement, box = hold?.closest?.("#cats")?.id, val = hold?.value;
+  chips($("cats"), cats, S.offCats, "offCats");
   if (box) [...$(box).querySelectorAll("input")].find(i => i.value === val)?.focus({preventScroll: true});
 
   const E = eligible(), n = E.length;
@@ -1989,13 +1984,13 @@ function showNone(n) {
       acts.push([at[0] ? "放寬到 " + fmtR(at[0]) : "改成不限距離", () => { S.radius = at[0]; render(); fitAll(); }]); }
     if (S.skip && eligible({noSkip: true}).length) { msg = msg || "符合條件的店最近 3 次都抽過了。"; acts.push(["不排除抽過的店", () => { S.skip = false; render(); }]); }
     if (S.slot !== "any" && eligible({anySlot: true}).length) { msg = msg || "這個時段沒有符合條件的店。"; acts.push(["不限時段", () => { S.slot = "any"; render(); }]); }
-    if (!acts.length && eligible({anyType: true, noSkip: true}).length) { msg = "目前勾選的類別和價位沒有店家。"; acts.push(["全部勾選", () => { S.offCats = []; S.offPrices = []; render(); }]); }
+    if (!acts.length && eligible({anyType: true, noSkip: true}).length) { msg = "目前勾選的類別沒有店家。"; acts.push(["全部勾選", () => { S.offCats = []; render(); }]); }
     for (const x of noneExtras()) { msg = msg || `每人 ${S.budget} 元內沒有確定符合的店。`; acts.push(x); }
     if (!acts.length && S.budget && eligible({budget: 0}).length) { msg = `每人 ${S.budget} 元內沒有符合條件的店。`; acts.push(["預算改成不限", () => { S.budget = 0; render(); }]); }
     if (!acts.length) {
       const far = eligible({radius: 0, anyType: true, noSkip: true, anySlot: true, budget: 0}).length;
       msg = far ? "目前的距離、時段、類別和預算沒有符合的店，請放寬條件。" : "所有店家今天都公休。";
-      if (far) acts.push(["清除所有條件", () => { S.radius = 0; S.offCats = []; S.offPrices = []; S.budget = 0; S.skip = false; S.slot = "any"; render(); fitAll(); }]);
+      if (far) acts.push(["清除所有條件", () => { S.radius = 0; S.offCats = []; S.budget = 0; S.skip = false; S.slot = "any"; render(); fitAll(); }]);
     }
   }
   box.innerHTML = `<p>${esc(msg)}</p><div class="row"></div>`;
@@ -2462,10 +2457,6 @@ function renderBudget() {
   $("budget").querySelectorAll("input").forEach(i => i.checked = +i.value === S.budget);
   $("looseBox").hidden = !S.budget; $("loose").checked = S.budgetLoose;
   if (S.budget) $("loose").nextElementSibling.textContent = `價格不確定的店也抽（${S.budgetLoose ? "已納入" : "另有"} ${eligible({budgetLoose: true}).length - eligible({budgetLoose: false}).length} 家）`;
-  let note = $("priceNote"); // 價位區間：有選預算時停用
-  if (!note) { note = document.createElement("p"); note.className = "sub"; note.id = "priceNote"; $("prices").after(note); }
-  note.textContent = S.budget ? `已選每人預算 ${S.budget} 元，價位區間先不套用。` : "粗略價位是 Google 地圖上多數人的每人花費。";
-  $("prices").querySelectorAll("input").forEach(i => i.disabled = !!S.budget);
 }
 EXT.render.push(renderBudget);
 EXT.none.push(() => {
