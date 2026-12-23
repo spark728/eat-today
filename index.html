@@ -1383,7 +1383,7 @@ const HOP_MS = 130;        // 跳動間隔
 const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 粗略價位：Google 地圖上多數人回報的每人花費，不是菜單價
 const OLD_PRICES = {"100 元以下": 0, "100–200 元": 0, "400 元以上": 2}; // 舊版的價位分級，換算成新的
 const BUDGETS = [80, 100, 150, 200, 300]; // 首頁的每人預算上限（元，含上限）
-const VERSION = "2026-12-24.4";
+const VERSION = "2026-12-24.5";
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
@@ -1441,7 +1441,6 @@ const SEED = [ // 內建店家；mapName 是 Google 地圖上的店名，導航�
   {"name": "孫東寶台式牛排", "lat": 24.94297, "lng": 121.374781, "cat": "鐵板牛排", "price": "200–400 元", "mapName": "孫東寶台式牛排教父 三峽大學店 新北市三峽區", "hours": "11:00–21:00"},
   {"name": "益柔廚房", "lat": 24.94796, "lng": 121.372672, "cat": "其他", "price": "200–400 元", "mapName": "益柔廚房 新北市三峽區", "hours": "11:00–14:00、17:00–20:00"},
   {"name": "在心蛋餅舖", "lat": 24.942498, "lng": 121.373724, "cat": "早餐", "price": "200 元以下", "mapName": "在心蛋餅舖 新北市三峽區", "hours": "09:30–14:30", "closed": [2]},
-  {"name": "魯都香", "lat": 24.942372, "lng": 121.373515, "cat": "滷味小吃", "price": "200 元以下", "mapName": "魯都香北大店 新北市三峽區", "hours": "18:00–23:30"},
   {"name": "賣烤么", "lat": 24.942342, "lng": 121.373311, "cat": "燒烤", "price": "400–600 元", "mapName": "賣烤么平價燒烤店 新北市三峽區", "hours": "17:00–01:00"},
   {"name": "鳥鳴子雞白湯ラーメン", "lat": 24.942313, "lng": 121.373552, "cat": "日式", "price": "200–400 元", "mapName": "鳥鳴子雞白湯ラーメン 新北市三峽區", "hours": "17:00–20:30", "closed": [1, 4]},
   {"name": "隨園麵食館", "lat": 24.942381, "lng": 121.373987, "cat": "麵食水餃", "price": "200 元以下", "mapName": "隨園麵食館 新北市三峽區", "hours": "11:30–15:00、17:00–21:00", "closed": [3, 4]},
@@ -1792,9 +1791,15 @@ const noneExtras = () => EXT.none.flatMap(f => f() || []);
 
 /* ===== 狀態與儲存 ===== */
 const KEY = "eat-today-shared-v1";
-let S = {stores: null, start: null, startType: START_NAME, hidden: [], radius: 800, slot: "now", offCats: [], budget: 0, budgetLoose: false, skip: false, hist: [], base: ""};
+let S = {stores: null, start: null, startType: START_NAME, hidden: [], radius: 0, slot: "now", offCats: [], budget: 0, budgetLoose: false, skip: false, hist: [], base: ""}; // radius 0 是不限距離
 let saveOK = true;
-try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { saveOK = false; }
+try {
+  const old = JSON.parse(localStorage.getItem(KEY) || "{}"); Object.assign(S, old);
+  // 預設距離從 800 公尺改成不限：還停在舊預設的裝置改一次（連同情境復原時要回去的值），自己選過其他距離的不動
+  if (!old.radiusFree && old.radius === 800) S.radius = 0;
+  if (!old.radiusFree && old.scene && typeof old.scene === "object") for (const r of Object.values(old.scene)) if (r && r.radius === 800) r.radius = 0;
+} catch (e) { saveOK = false; }
+S.radiusFree = true;
 if (!Array.isArray(S.stores)) S.stores = SEED.map(asShared);
 S.stores = S.stores.map(s => ({...s, meals: normMeals(s.meals), mapName: s.mapName || "", price: normPrice(s.price)})); // 舊版存的店家沒有這些欄位，價位分級也不同
 if (!["now", "0", "1", "2", "any"].includes(S.slot)) S.slot = "now";
@@ -2435,7 +2440,7 @@ const GONE = [
   ["採色餃點", 24.945256, 121.376202], ["半扮鍋苑", 24.941919, 121.372232], ["士林烤肉飯", 24.941841, 121.373477],
   ["定食8", 24.94261, 121.375698], ["紫苑潮州砂鍋粥", 24.94495, 121.376969], ["花time廚房", 24.945212, 121.377828],
   ["品田牧場", 24.944132, 121.378343], ["早安美芝城", 24.945835, 121.375558], ["燕子的窩", 24.941871, 121.372157],
-  ["雞舍", 24.948768, 121.375306], ["Thai Le 泰料", 24.942411, 121.369582], ["古飽食堂", 24.942824, 121.37367]
+  ["雞舍", 24.948768, 121.375306], ["Thai Le 泰料", 24.942411, 121.369582], ["古飽食堂", 24.942824, 121.37367], ["魯都香", 24.942372, 121.373515]
 ];
 const isGone = o => GONE.some(([n, lat, lng]) => norm(n) === norm(o.name) && L.latLng(lat, lng).distanceTo(o) < 60);
 async function openNear() {
@@ -2992,7 +2997,7 @@ const SCENES = [
   {id: "fresh", name: "想吃點新的", keys: ["fresh"], on: () => S.fresh, set: () => { S.fresh = true; },
     text: () => { const n = freshIds().filter(id => S.stores.some(s => s.id === id)).length, what = hasEaten() ? `最近 ${FRESH_DAYS} 天吃過` : "最近抽到";
       return n ? `吃膩了：先跳過${what}的 ${n} 家` : `吃膩了：會跳過${what}的店，目前還沒有紀錄`; }},
-  {id: "any", name: "今天隨便", keys: ["offCats"], solo: true, on: () => !S.offCats.length, set: () => { S.offCats = []; },
+  {id: "any", name: "隨便你啦", keys: ["offCats"], solo: true, on: () => !S.offCats.length, set: () => { S.offCats = []; },
     text: () => "都可以啦：類別全開"}
 ];
 /* 復原紀錄只收認得的情境和合理的值，壞掉的資料不會被寫回設定 */
