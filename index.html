@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>今天吃什麼</title>
 <meta name="description" content="設定想走的距離，在地圖上隨機抽出今天要吃的店。">
+<meta name="theme-color" content="#d7263d">
+<meta name="apple-mobile-web-app-title" content="今天吃什麼">
+<link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- 連結貼到 LINE、Messenger 時的預覽；圖片要寫完整網址，換網址時記得一起改 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="今天吃什麼">
+<meta property="og:title" content="今天吃什麼">
+<meta property="og:description" content="臺北大學三峽校區附近，選好距離和時段，轉一下就決定。">
+<meta property="og:image" content="https://spark728.github.io/eat-today/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="zh_TW">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" media="print" onload="this.media='all'">
 <style>/* required styles */
 
@@ -747,6 +762,7 @@ h1{font-size:24px}h2{font-size:22px}
 .sub{font-size:14px;margin:4px 0 0}
 fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
 .nb{white-space:nowrap}
+.card h2:focus-visible{outline:none} /* 焦點移到店名是給螢幕報讀用的，不用畫框 */
 .mini{display:flex;justify-content:flex-end;gap:6px;margin:-36px 0 10px}
 .mini button{border:2px solid var(--ink);background:var(--paper);border-radius:8px;padding:2px 11px;font-size:14px;min-height:34px}
 legend,.lab{padding:0;font-weight:700;margin-bottom:6px;display:block}
@@ -1700,15 +1716,21 @@ function done(s) {
   phase = "idle"; lock(false); $("wheel").disabled = false; $("hub").textContent = "開始";
   document.body.classList.remove("spinning"); document.body.classList.add("won");
   S.hist = [...S.hist, s.id].slice(-10); save();
+  showCard(s);
+}
+/* 結果卡；friend 是朋友分享來的，不能重抽，改成自己也來抽 */
+function showCard(s, friend) {
   const m = walk(s), ll = p => p.lat.toFixed(6) + "," + p.lng.toFixed(6);
   const nav = `https://www.google.com/maps/dir/?api=1&origin=${ll(S.start)}&destination=${encodeURIComponent(s.mapName || ll(s))}&travelmode=walking`;
   const rows = [["類別", s.cat], ["價位", s.price], ["營業時間", todayText(s) || s.hours || "未填，出發前請先確認"], ["公休日", closedText(s)], ["備註", s.note]].filter(r => r[1]);
-  $("v-result").innerHTML = `<div class="card"><span>今天就吃</span><h2 tabindex="-1">${esc(s.name)}</h2>
+  $("v-result").innerHTML = `<div class="card"><span>${friend ? "朋友抽到" : "今天就吃"}</span><h2 tabindex="-1">${esc(s.name)}</h2>
     <div class="big"><div><b>${fmtM(m)}</b>步行距離（估算）</div><div><b>${mins(m)} 分鐘</b>步行時間</div></div>
     <dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${timeHTML(r[1])}</dd>`).join("")}</dl>
     <div class="row"><a class="btn main" target="_blank" rel="noopener" href="${esc(nav)}">導航過去</a><a class="btn" target="_blank" rel="noopener" href="${esc(placeUrl(s))}">看 Google 地圖</a>
-    <button class="btn" id="again" type="button">再抽一次</button><button class="btn" id="rBack" type="button">調整條件</button></div></div>`;
-  $("again").onclick = () => { // 重抽代表不想吃這家：不算抽過，這一輪也不再抽到
+    ${friend ? '<button class="btn" id="rBack" type="button">我也來抽</button>' : '<button class="btn" id="again" type="button">再抽一次</button><button class="btn" id="rBack" type="button">調整條件</button><button class="btn" id="share" type="button">分享</button>'}</div></div>`;
+  if (friend) { document.body.classList.add("won"); el(s.id)?.classList.add("on"); pins.get(s.id)?.setZIndexOffset(1000); }
+  else $("share").onclick = () => share(s);
+  if (!friend) $("again").onclick = () => { // 重抽代表不想吃這家：不算抽過，這一輪也不再抽到
     if (S.hist[S.hist.length - 1] === s.id) S.hist.pop();
     passed.push(s.id);
     if (!eligible().length) { toast(passed.length > 1 ? "符合條件的店都抽過一輪了，重新開始抽" : "符合條件的只有這一家，放寬條件才有別的選擇"); passed = []; }
@@ -1718,6 +1740,34 @@ function done(s) {
   view("result"); $("v-result").querySelector("h2").focus({preventScroll: true});
   requestAnimationFrame(() => map.flyTo([s.lat, s.lng], 18, {duration: .8}));
 }
+/* ===== 分享 ===== */
+const SITE = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/index\.html$/, "") : ""; // 直接開檔時沒有網址可以分享
+/* 店名換成短代碼，連結才不會變成一長串亂碼（FNV-1a） */
+const codeOf = name => { let h = 2166136261; for (const b of new TextEncoder().encode(name)) h = Math.imul(h ^ b, 16777619) >>> 0; return h.toString(36); };
+/* 內建的店分享本站連結，自己新增的店朋友的清單裡沒有，改分享 Google 地圖 */
+const shareURL = s => SITE && SEED.some(o => o.name === s.name && L.latLng(o).distanceTo([s.lat, s.lng]) < 100) ? SITE + "?s=" + codeOf(s.name) : placeUrl(s);
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0";
+  document.body.append(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok;
+}
+async function share(s) {
+  const o = openOn(s, new Date().getDay()), url = shareURL(s);
+  const text = `今天吃「${s.name}」` + (o?.length ? "\n營業時間 " + openText(o) : "");
+  if (navigator.share && matchMedia("(pointer:coarse)").matches) { // 手機開系統的分享選單，可以直接選 LINE
+    try { return await navigator.share({title: "今天吃什麼", text, url}); }
+    catch (e) { if (e.name === "AbortError") return; } // 使用者取消
+  }
+  toast(await copy(text + "\n" + url) ? "已複製，貼給朋友就可以了" : "無法複製，請手動分享：" + url);
+}
+/* 打開朋友分享的連結時，直接顯示那家店 */
+function openShared() {
+  const code = new URLSearchParams(location.search).get("s"); if (!code) return;
+  history.replaceState(null, "", location.pathname);
+  const s = [...S.stores, ...SEED.map(asShared)].find(o => codeOf(o.name) === code);
+  if (s) showCard(s, true); else toast("朋友分享的店已經不在清單裡");
+}
+
 function lock(on) { document.querySelectorAll(".lock").forEach(e => { e.inert = on; e.style.opacity = on ? .45 : ""; }); }
 $("wheel").onclick = () => { if (phase === "run") stop(); else if (phase === "idle") { passed = []; start(); } };
 
@@ -2040,7 +2090,7 @@ $("exp").onclick = () => download("stores.geojson", JSON.stringify(toGeo(), null
 $("tpl").onclick = () => download("店家範本.csv", "\uFEFF店名,緯度,經度,類別,價位,公休日,適合時段,營業時間,Google地圖連結,備註\r\n範例小吃店,24.943389,121.371333,小吃,100 元以下,週一、週三,午餐、晚餐,11:00–20:00,,這列是範例，請刪除\r\n", "text/csv");
 
 /* ===== 啟動 ===== */
-setBase(S.base); render(); fitAll(); loadShared();
+setBase(S.base); render(); fitAll(); loadShared(); openShared();
 </script>
 </body>
 </html>
