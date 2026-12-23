@@ -2573,8 +2573,9 @@ EXT.none.push(() => {
 /* showNone 不一定會用上面那句說明，所以畫完之後自己補上原因，並把放回來的按鈕排到最前面 */
 EXT.render.push(E => {
   const box = $("none"); if (E.length || box.hidden) return;
-  const n = recHeld().length, p = box.querySelector("p"); if (!n) return;
+  const n = recHeld().length, p = box.querySelector("p"), ul = box.querySelector("ul"); if (!n) return;
   if (p) p.textContent = `符合條件的 ${n} 家被你略過或排除了。`;
+  if (ul) ul.hidden = true; // 多人聚餐的「卡在誰的條件」這時不成立
   const mine = [...box.querySelectorAll("button")].filter(b => /^放回(今天略過|長期排除)的/.test(b.textContent));
   if (mine.length) mine[0].parentNode.prepend(...mine);
 });
