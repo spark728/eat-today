@@ -828,11 +828,9 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 <style>/* 情境與多人：快捷情境、零候選建議、多人聚餐 */
 .scene{border:2px solid var(--ink);border-radius:9px;padding:6px 11px;background:var(--ink);color:#fff;min-height:40px}
 .scene[aria-pressed=true]{background:var(--sun2);color:var(--ink)}
-.scene[aria-pressed=true]:before{content:"✓ "}
-.sinfo{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:14px;margin:8px 0 0}
+.sinfo{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px;margin:8px 0 0}
 .sinfo span{flex:1 1 200px;min-width:0}
-.sinfo button{border:2px solid var(--ink);background:var(--paper);border-radius:8px;padding:2px 11px;font-size:14px;min-height:34px;white-space:nowrap}
-.grouping .solo,.grouping #slot-budget,.grouping fieldset:has(#cats){display:none} /* 聚餐中，類別和預算改看每個人填的 */
+.sinfo button{border:2px solid var(--ink);background:var(--paper);border-radius:8px;padding:2px 12px;font-size:14px;min-height:40px;white-space:nowrap}
 .empty ul,.gbox ul{list-style:disc;margin:0 0 10px;padding-left:20px}
 .empty ul li,.gbox ul li{display:list-item;border:0;padding:0}
 .empty .sub{margin:10px 0 0}
@@ -2506,7 +2504,7 @@ EXT.filter.push((s, c) => !c.fresh.includes(s.id));
    keys 是它會改的設定，套用前的值記在 S.scene 供復原；solo 的情境在多人聚餐時用不到 */
 const SCENES = [
   {id: "broke", name: "月底求生", keys: ["budget"], solo: true, on: () => S.budget === 100, set: () => { S.budget = 100; },
-    text: () => "錢包見底模式：主餐 100 元內"},
+    text: () => "錢包見底模式：主餐 100 元內" + (S.budgetLoose ? "，價格不確定的店也算" : "")},
   {id: "lazy", name: "懶得走", keys: ["radius"], on: () => S.radius === 300, set: () => { S.radius = 300; },
     text: () => "腿說不要：只看步行 300 公尺內"},
   {id: "fresh", name: "想吃點新的", keys: ["fresh"], on: () => S.fresh, set: () => { S.fresh = true; },
@@ -2515,9 +2513,15 @@ const SCENES = [
   {id: "any", name: "今天隨便", keys: ["offCats"], solo: true, on: () => !S.offCats.length, set: () => { S.offCats = []; },
     text: () => "都可以啦：類別全開"}
 ];
-for (const id of Object.keys(S.scene)) if (!SCENES.some(sc => sc.id === id)) delete S.scene[id];
+/* 復原紀錄只收認得的情境和合理的值，壞掉的資料不會被寫回設定 */
+const SCENE_OK = {budget: v => CAPS.includes(v), radius: v => RADII.includes(v), fresh: v => typeof v === "boolean", offCats: v => Array.isArray(v) && v.every(c => typeof c === "string")};
+for (const id of Object.keys(S.scene)) {
+  const sc = SCENES.find(x => x.id === id), rec = S.scene[id];
+  if (!sc || !rec || typeof rec !== "object" || !sc.keys.every(k => SCENE_OK[k](rec[k]))) delete S.scene[id];
+}
+if (S.fresh && !S.scene.fresh) S.scene.fresh = {fresh: false}; // 有在跳過吃過的店，就一定要看得到、關得掉
 const sceneOn = sc => !!S.scene[sc.id] && sc.on() && !(sc.solo && groupOn());
-function undoScene(sc) { Object.assign(S, S.scene[sc.id]); delete S.scene[sc.id]; }
+function undoScene(sc) { for (const k of sc.keys) S[k] = S.scene[sc.id][k]; delete S.scene[sc.id]; }
 function toggleScene(sc) {
   if (sceneOn(sc)) undoScene(sc);
   else { S.scene[sc.id] = JSON.parse(JSON.stringify(Object.fromEntries(sc.keys.map(k => [k, S[k]])))); sc.set(); }
@@ -2544,8 +2548,10 @@ function renderScenes(E) {
   for (const sc of SCENES) { const b = $("sceneRow").querySelector(`[data-scene=${sc.id}]`); b.hidden = !!sc.solo && g; b.setAttribute("aria-pressed", sceneOn(sc)); }
   $("toGroup").textContent = g ? `多人聚餐（${S.group.people.length} 人）` : "多人聚餐"; $("toGroup").setAttribute("aria-pressed", g);
   const act = SCENES.filter(sceneOn);
-  sinfo($("sceneInfo"), act.map(sc => sc.text() + "。").join(""), [[act.length > 1 ? "全部復原" : "復原", () => { const refit = act.some(sc => sc.keys.includes("radius")); act.forEach(undoScene); render(); if (refit) fitAll(); }]]);
-  sinfo($("groupInfo"), g ? `聚餐中：${S.group.people.map(p => p.name).join("、")}。類別和預算照每個人填的，只抽大家都可以的店。` : "", [["調整", () => openGroup()], ["結束", endGroup]]);
+  sinfo($("sceneInfo"), act.map(sc => sc.text() + "。").join(""), [[act.length > 1 ? "全部復原" : "復原", () => { const refit = act.some(sc => sc.keys.includes("radius")); act.forEach(undoScene); render(); if (refit) fitAll();
+    $("sceneRow").querySelector(`[data-scene=${act[0].id}]`).focus({preventScroll: true}); }]]);
+  sinfo($("groupInfo"), g ? `聚餐中：${S.group.people.map(p => p.name).join("、")}。只抽大家都可以的店。` : "", [["調整", () => openGroup()], ["結束", endGroup]]);
+  const sb = $("slot-budget"); if (sb) sb.hidden = g; if (g) $("cats").closest("fieldset").hidden = true; // 聚餐中，類別和預算改看每個人填的
 }
 EXT.render.push(renderScenes);
 
@@ -2562,8 +2568,7 @@ function showNone(n) {
     const first = f => { for (const r of wider) { const c = f(r); if (c) return [r, c]; } return null; }; // 由近到遠，找第一個有店的距離
     const far = r => r ? "走到 " + fmtR(r) : "距離不限", allC = cOn ? {offCats: []} : {};
     const when = S.slot === "now" ? `現在（${isLate() ? "宵夜" : MEALS[nowMeal()]}）` : S.slot === "any" ? "" : MEALS[S.slot] + "時段";
-    const tiers = !cond().budget && S.offPrices.length > 0; // 有預算時不看價位區間
-    msg = [when, S.radius ? `步行 ${fmtR(S.radius)}內` : "", cap ? `主餐 ${cap} 元內` : "", cOn ? "目前勾的類別" : "", tiers ? "目前勾的價位" : "", g ? "大家的聚餐條件" : ""].filter(Boolean).join("、");
+    msg = [when, S.radius ? `步行 ${fmtR(S.radius)}內` : "", cap ? `主餐 ${cap} 元內` : "", cOn ? "目前勾的類別" : "", g ? "大家的聚餐條件" : ""].filter(Boolean).join("、");
     msg = (msg ? msg + "，" : "") + (g ? "沒有大家都可以的店。" : "沒有符合的店。");
     if (g) { const k = groupCheck(); if (k.base.length) lines.push(...k.why.slice(0, 3)); }
 
@@ -2572,7 +2577,8 @@ function showNone(n) {
     const sk = S.skip ? cnt({noSkip: true}) : 0, fr = S.fresh ? cnt({noFresh: true}) : 0, past = hasEaten() ? "最近吃過的也算" : "最近抽到的也算";
     if (sk) opt("最近抽過的也算", sk, () => { S.skip = false; });
     if (fr) opt(past, fr, () => { S.fresh = false; });
-    if (!sk && !fr && S.skip && S.fresh) { const c = cnt({noSkip: true, noFresh: true}); if (c) opt("最近抽過、吃過的都算", c, () => { S.skip = S.fresh = false; }); }
+    if (!sk && !fr && S.skip && S.fresh) { const c = cnt({noSkip: true, noFresh: true}); if (c) opt(hasEaten() ? "最近抽過、吃過的都算" : "最近抽過的都算", c, () => { S.skip = S.fresh = false; }); }
+    if (g && !S.budget && !S.budgetLoose) { const c = cnt({budgetLoose: true}); if (c) opt("價格不確定的店也抽", c, () => { S.budgetLoose = true; }); } // 聚餐中首頁的預算列收起來了，這個開關改在這裡給
 
     // 放寬類別、距離，或兩者一起
     const a = cOn ? cnt({offCats: []}) : 0, b = first(r => cnt({radius: r}));
@@ -2586,13 +2592,9 @@ function showNone(n) {
     }
     if (acts.length) msg += g ? "" : "時段和預算不動，放寬這些就有：";
     else {
-      // 類別、距離都放寬了還是沒有，才動到價位、預算或時段，而且寫清楚改了什麼
+      // 類別、距離都放寬了還是沒有，才動到預算或時段，而且寫清楚改了什麼
       const also = cOn || wider.length > 0, clash = lines.length > 0; // clash：聚餐的人條件互相卡住，和距離、時段無關
       if (also && !clash) msg += `${[cOn ? "類別全開" : "", wider.length ? "距離不限" : ""].filter(Boolean).join("、")}也一樣。`;
-      if (tiers) {
-        const x = cnt({offPrices: []}), y = x || cnt({...loose, offPrices: []});
-        if (y) opt(x || !also ? "價位全開" : "價位全開，類別和距離也放寬", y, () => { S.offPrices = []; if (!x) relax(); }, !x);
-      }
       if (cap) for (const wide of [false, true]) {
         const up = CAPS.filter(v => !v || v > cap).map(v => [v, cnt({...(wide ? loose : {}), budget: v})]).find(v => v[1]);
         if (up) { opt((up[0] ? `預算拉到 ${up[0]} 元` : "預算不限") + (wide && also ? "，類別和距離也放寬" : ""), up[1], () => { S.budget = up[0]; if (wide) relax(); }, wide); break; }
@@ -2625,18 +2627,19 @@ function nextOpen(list) {
 addView("group", `<div class="bar"><h2>多人聚餐</h2><button class="btn" id="gBack" type="button">回到抽選</button></div>
   <form id="gForm" novalidate>
     <p class="sub" style="margin:0 0 12px">手機輪流傳。每個人填自己的預算和可以吃的類別，最後只抽大家都可以的店。</p>
-    <div class="field"><label for="gName" id="gWho"></label><input id="gName" autocomplete="off" maxlength="12" enterkeyhint="done"></div>
+    <div class="field"><label for="gName" id="gWho"></label><input id="gName" autocomplete="off" maxlength="12" enterkeyhint="done"><p class="err" id="gNameErr" role="alert" style="margin:6px 0 0" hidden></p></div>
     <fieldset><legend>主餐預算</legend><div class="row" id="gBudget"></div></fieldset>
     <fieldset><legend>可以吃的類別</legend><div class="mini"><button id="gAll" type="button">全選</button><button id="gNone" type="button">全不選</button></div><div class="row" id="gCats"></div>
       <p class="sub">不想吃的點掉就好。</p></fieldset>
     <p class="err" id="gErr" role="alert" hidden></p>
-    <div class="row gbar"><button class="btn main" id="gNext" type="button">填好了，換下一位</button><button class="btn" id="gDone" type="submit">填好了，看結果</button><button class="btn" id="gCancel" type="button">取消</button></div>
+    <div class="row gbar"><button class="btn main" id="gNext" type="button">填好了，換下一位</button><button class="btn" id="gDone" type="button">填好了，看結果</button><button class="btn" id="gCancel" type="button">取消</button></div>
   </form>
   <div id="gSum">
     <div class="gbox" id="gState" role="status"></div>
     <div class="row"><button class="btn main" id="gGo" type="button">開始抽</button><button class="btn" id="gAdd" type="button">再加一位</button><button class="btn" id="gEnd" type="button">結束聚餐</button></div>
     <ul id="gList"></ul>
     <p class="sub" id="gShared" style="margin-top:12px"></p>
+    <p class="sinfo" id="gLoose" hidden></p>
   </div>`);
 const allCats = () => [...new Set(S.stores.map(catOf))].sort((a, b) => (a === NIL) - (b === NIL) || a.localeCompare(b, "zh-Hant"));
 function personText(p) {
@@ -2671,6 +2674,8 @@ function groupCheck() {
   const noB = caps.length ? E({offCats: off, budget: 0}).length : 0, noC = off.length ? E({offCats: [], budget: caps.length ? Math.min(...caps) : 0}).length : 0;
   if (noB) tips.push(`大家都不限預算的話有 ${noB} 家`);
   if (noC) tips.push(`大家類別全開的話有 ${noC} 家`);
+  const loose = caps.length && !S.budgetLoose ? eligible({budgetLoose: true}).length : 0;
+  if (loose) tips.push(`價格不確定的店也抽的話有 ${loose} 家`);
   return {base, common, why, tips};
 }
 let gEdit = -1; // 正在填第幾位（等於人數時是新增），-1 是看結果
@@ -2688,7 +2693,8 @@ function renderGroup() {
     $("gName").value = p && !/^第 \d+ 位$/.test(p.name) ? p.name : ""; $("gName").placeholder = auto;
     $("gBudget").innerHTML = CAPS.map(b => `<label class="chip"><input type="radio" name="gb" value="${b}" ${b === (p ? p.budget : 0) ? "checked" : ""}><span>${b ? b + " 元" : "不限"}</span></label>`).join("");
     $("gCats").innerHTML = allCats().map(c => `<label class="chip"><input type="checkbox" value="${esc(c)}" ${p?.off.includes(c) ? "" : "checked"}><span>${esc(c)}</span></label>`).join("");
-    $("gNext").hidden = !!p; $("gErr").hidden = true;
+    $("gNext").hidden = !!p; $("gErr").hidden = $("gNameErr").hidden = true;
+    $("gDone").classList.toggle("main", !!p); $("gDone").textContent = p ? "存好了" : "填好了，看結果"; // 修改既有的人時，這顆是主要按鈕
     return;
   }
   const k = groupCheck(), n = k.common.length;
@@ -2708,10 +2714,12 @@ function renderGroup() {
   });
   const when = S.slot === "now" ? `現在（${isLate() ? "宵夜" : MEALS[nowMeal()]}）` : S.slot === "any" ? "不限時段" : MEALS[S.slot] + "時段";
   $("gShared").textContent = `距離和時段照首頁的設定：${when}、${S.radius ? "步行 " + fmtR(S.radius) + "內" : "距離不限"}，範圍內有 ${k.base.length} 家。`;
+  // 首頁的預算列在聚餐中收起來了，「價格不確定的店」這個開關改放這裡
+  sinfo($("gLoose"), ps.some(p => p.budget) ? `有人設了預算：價格不確定的店目前${S.budgetLoose ? "也抽" : "不抽"}。` : "", [[S.budgetLoose ? "改成不抽" : "改成也抽", () => { S.budgetLoose = !S.budgetLoose; render(); renderGroup(); }]]);
 }
 function gSave(next) {
   const ps = S.group.people, old = ps[gEdit], boxes = [...$("gCats").querySelectorAll("input")], off = boxes.filter(i => !i.checked).map(i => i.value);
-  const fail = (t, at) => { $("gErr").textContent = t; $("gErr").hidden = false; at?.focus(); };
+  const fail = (t, at) => { const e = $(at ? "gNameErr" : "gErr"); $("gErr").hidden = $("gNameErr").hidden = true; e.textContent = t; e.hidden = false; at?.focus(); };
   if (boxes.length && off.length === boxes.length) return fail("至少留一個可以吃的類別");
   const name = $("gName").value.trim().slice(0, 12) || (old ? old.name : gNewName());
   if (ps.some((p, i) => i !== gEdit && p.name === name)) return fail(`已經有一位叫「${name}」，換個稱呼比較好認`, $("gName"));
@@ -2719,14 +2727,15 @@ function gSave(next) {
   ps[gEdit] = {name, budget: +($("gBudget").querySelector(":checked")?.value || 0), off: [...keep, ...off]};
   gEdit = next ? ps.length : -1;
   render(); renderGroup(); $("panel").scrollTop = 0;
-  if (next) $("gName").focus({preventScroll: true});
 }
 function endGroup() {
   const old = S.group.people; if (!old.length) return;
   S.group.people = []; if (document.body.dataset.view === "group") view("draw"); render();
   toast("已結束多人聚餐", "復原", () => { S.group.people = old; render(); });
 }
-$("gForm").onsubmit = e => { e.preventDefault(); gSave(false); };
+$("gForm").onsubmit = e => e.preventDefault(); // 在名字欄按 Enter 或鍵盤的「完成」只收鍵盤，不會直接跳過預算和類別
+$("gName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
+$("gDone").onclick = () => gSave(false);
 $("gNext").onclick = () => gSave(true);
 $("gCancel").onclick = () => { if (S.group.people.length) { gEdit = -1; renderGroup(); } else view("draw"); };
 $("gAll").onclick = () => $("gCats").querySelectorAll("input").forEach(i => i.checked = true);
