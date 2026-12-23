@@ -825,39 +825,112 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 #budget{gap:6px}#budget .chip span{padding:6px 10px}
 #looseBox{margin:8px 0 0}
 </style>
+<style>/* 手機介面（「改善手機介面與快速抽選」串）：地圖收合、底部抽選列、進階條件、選中打勾 */
+/* 選中的選項在右上角加勾：不佔寬度，勾選時版面不會跳動 */
+.chip input:checked+span::after{content:"✓";position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;border:2px solid var(--sun);font-size:12px;font-weight:700;line-height:1;display:grid;place-items:center;pointer-events:none}
+/* 轉盤按類別配色時，類別按鈕底部畫同色的線當圖例 */
+#cats.bycat input:checked+span{box-shadow:inset 0 -5px 0 var(--c,transparent)}
+
+/* 進階條件：收合時在標題旁顯示調整過的項目 */
+.adv{border-top:2px solid var(--ink);margin-bottom:14px}
+.adv summary{display:flex;align-items:center;gap:8px;min-height:50px;cursor:pointer;list-style:none}
+.adv summary::-webkit-details-marker{display:none}
+.adv summary::after{content:"";flex:none;width:10px;height:10px;margin:0 6px 5px auto;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.adv[open] summary::after{transform:rotate(225deg);margin-bottom:-5px}
+.adv[open] summary{margin-bottom:4px}
+#advNote{min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adv.set #advNote{background:var(--sun2);border:2px solid var(--ink);border-radius:8px;padding:1px 8px;font-weight:700}
+.adv .check{margin-bottom:6px}
+.foot{border-top:2px solid var(--ink);padding-top:12px}
+.foot .btn{min-height:40px;padding:6px 12px;font-size:15px}
+.foot .sub{margin:10px 0 0}
+
+/* 底部抽選列：黏在面板底部，捲到底時接在內容後面，不會蓋住東西 */
+[data-view=draw] .panel{padding-bottom:0}
+.drawbar{position:sticky;bottom:0;z-index:5;margin:14px -16px 0;padding:10px 16px calc(14px + env(safe-area-inset-bottom));background:var(--sun)}
+.drawbar::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:16px;background:linear-gradient(to top,var(--sun),rgba(255,201,40,0));pointer-events:none}
+.drawbar .btn{width:100%;min-height:56px;font-size:20px;font-weight:700;border-width:3px;border-radius:14px}
+
+/* 地圖上的按鈕 */
+.maprow{display:flex;gap:8px;justify-content:flex-end;max-width:100%}
+.mapbtn{height:36px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);padding:0 10px;font-size:14px;white-space:nowrap}
+.mapopt{position:absolute;z-index:800;left:28px;bottom:28px}
+.mapopt span{min-height:36px;padding:4px 10px;font-size:14px;background:var(--paper);color:var(--ink)}
+.mapshow,#locate,.picking .mapopt,.picking .mapbtn,body:not([data-view=draw]):not([data-view=stores]) .mapopt{display:none}
+/* 好幾家擠在一起時列出來選 */
+.pickhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pickhead .btn{min-height:36px;padding:4px 10px;font-size:14px}
+.leaflet-popup-content .pick{gap:6px}
+.leaflet-popup-content .pick .btn{justify-content:flex-start;gap:8px;text-align:left;white-space:normal;min-height:42px;padding:6px 10px}
+.pick i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--ink);background:#8d8794}
+.pick small{color:var(--mute)}
+
+@media(min-width:820px){
+  .mapbtn{display:none}
+  .drawbar{margin:14px -24px 0;padding:12px 24px 22px}
+}
+@media(max-width:819px){
+  .wheel{width:124px;height:124px}.hub{inset:26px;font-size:21px}
+  .spinning .wheel:disabled .hub{font-size:16px}
+  .stage{gap:14px;margin-bottom:12px}
+  /* 收起地圖：只留一條有燈泡的紅邊和「展開地圖」。地圖本身留著尺寸藏起來，Leaflet 的計算才不會出錯 */
+  body.mapoff:not(.picking) .frame{flex:0 0 auto;min-height:0;height:calc(60px + env(safe-area-inset-top));padding:0;overflow:hidden;
+    background:radial-gradient(circle,#ffe9a8 4.5px,rgba(255,233,168,0) 5.5px) 50% calc(100% - 18px)/24px 24px repeat-x var(--red)}
+  body.mapoff:not(.picking) #map{position:absolute;left:0;top:0;width:100%;height:320px;visibility:hidden}
+  body.mapoff:not(.picking) #bulbs,body.mapoff:not(.picking) .maprow,body.mapoff:not(.picking) .mapopt{display:none}
+  body.mapoff:not(.picking) .mapshow{display:flex;align-items:center;position:absolute;left:50%;bottom:8px;transform:translateX(-50%);height:44px;padding:0 20px;
+    border:2px solid var(--ink);border-radius:10px;background:var(--paper);font-size:15px;font-weight:700;white-space:nowrap;box-shadow:0 0 0 8px var(--red)}
+  body.mapoff:not(.picking) .maptop{position:fixed;top:calc(66px + env(safe-area-inset-top));left:12px;right:12px;z-index:1500;align-items:center} /* 訊息改顯示在紅邊下方，不蓋住「展開地圖」 */
+  body.mapoff #locate{display:inline-flex}
+}
+</style>
 </head>
 <body data-view="draw">
 <main class="frame">
   <svg id="bulbs" aria-hidden="true"></svg>
   <div id="map" aria-label="店家地圖"></div>
   <div class="maptop">
-    <select id="base" aria-label="底圖"></select>
+    <div class="maprow"><button class="mapbtn" id="mapHide" type="button" aria-controls="map" aria-expanded="true">收起地圖</button><select id="base" aria-label="底圖"></select></div>
     <div class="note" id="pick" hidden><span></span></div>
     <div class="note" id="toast" role="status" hidden><span></span><button type="button"></button></div>
   </div>
   <div class="aim" aria-hidden="true"><svg viewBox="0 0 48 60"><path d="M24 58C10 40 4 32 4 22a20 20 0 0 1 40 0c0 10-6 18-20 36Z" fill="#d7263d" stroke="#2b1638" stroke-width="4"/><circle cx="24" cy="22" r="7" fill="#fff"/></svg></div>
   <div class="pickbar"><button class="btn" id="pickNo" type="button">取消</button><button class="btn main" id="pickYes" type="button">就是這裡</button></div>
+  <label class="chip mapopt lock"><input type="checkbox" id="onlyFit"><span>只看符合的店</span></label>
+  <button class="mapshow" id="mapShow" type="button" aria-controls="map" aria-expanded="false">展開地圖</button>
 </main>
 
 <section class="panel" id="panel">
   <div class="view" id="v-draw">
-    <div class="bar"><h1>今天吃什麼</h1><button class="btn lock" id="toStores" type="button">店家管理</button></div>
+    <div class="bar"><h1>今天吃什麼</h1></div>
     <div class="stage">
       <button class="wheel" id="wheel" type="button"><span class="disc" id="disc"></span><span class="hub" id="hub">開始</span></button>
       <div><div class="ticker" id="ticker"></div><p class="sub" id="sub"></p></div>
     </div>
     <div class="empty" id="none" role="status" hidden></div>
     <div class="lock">
+      <!-- 常用條件在前：快捷情境、預算上限、距離、類別；其餘收在進階條件 -->
+      <div id="slot-scenes"></div>
+      <div id="slot-budget" class="solo"></div>
       <fieldset><legend>願意走多遠</legend><div class="row" id="dist"></div></fieldset>
-      <div class="field"><span class="lab" id="startLab"></span>
-        <div class="row"><button class="btn" id="sLoc" type="button">用目前位置</button><button class="btn" id="sMap" type="button">點地圖選</button><button class="btn" id="sDef" type="button">回預設</button></div></div>
-      <fieldset><legend>用餐時段</legend><div class="row" id="slots"></div></fieldset>
-      <fieldset><legend>類別</legend><div class="mini"><button id="catAll" type="button">全選</button><button id="catNone" type="button">全不選</button></div><div class="row" id="cats"></div></fieldset>
-      <fieldset><legend>價位</legend><div class="row" id="prices"></div></fieldset>
-      <label class="check"><input type="checkbox" id="skip"><span>排除最近 3 次抽過的店</span></label>
-      <p class="sub" id="hist"></p>
+      <fieldset class="solo"><legend>類別</legend><div class="mini"><button id="catAll" type="button">全選</button><button id="catNone" type="button">全不選</button></div><div class="row" id="cats"></div></fieldset>
+      <details class="adv" id="adv">
+        <summary><b>進階條件</b><span id="advNote"></span></summary>
+        <fieldset><legend>用餐時段</legend><div class="row" id="slots"></div></fieldset>
+        <div class="field"><span class="lab" id="startLab"></span>
+          <div class="row"><button class="btn" id="sLoc" type="button">用目前位置</button><button class="btn" id="sMap" type="button">點地圖選</button><button class="btn" id="sDef" type="button">回預設</button></div></div>
+        <fieldset><legend>價位</legend><div class="row" id="prices"></div></fieldset>
+        <label class="check"><input type="checkbox" id="skip"><span>排除最近 3 次抽過的店</span></label>
+        <p class="sub" id="hist"></p>
+      </details>
+    </div>
+    <!-- 次要入口：店家管理和資料來源 -->
+    <div class="foot lock">
+      <div class="row" id="slot-foot"><button class="btn" id="toStores" type="button">店家管理</button></div>
       <p class="sub">店家名單整理自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 貢獻者</a>，並對照 Google 地圖補充。營業時間和價位查於 2026 年 12 月，國定假日可能不同，價格也可能調整，出發前請先確認。<span id="ver"></span></p>
     </div>
+    <!-- 固定在面板底部；要放在 #v-draw 的最後，捲到底時才不會蓋住內容 -->
+    <div class="drawbar"><button class="btn main" id="quick" type="button">抽一家</button></div>
   </div>
 
   <div class="view" id="v-result" hidden aria-live="polite"></div>
@@ -1852,7 +1925,7 @@ $("base").onchange = e => { $("toast").hidden = true; setBase(e.target.value); s
 const home = L.marker(S.start, {icon: L.divIcon({className: "", html: '<div class="home"></div>', iconSize: [22, 22]}), zIndexOffset: -100, title: "起點"}).addTo(map);
 let ring = null, draft = null;
 /* 店家多又縮得比較遠時，圖釘縮成小圓點，避免疊在一起 */
-const crowd = () => map.getContainer().classList.toggle("many", S.stores.length > 40 && map.getZoom() < 19);
+const crowd = () => map.getContainer().classList.toggle("many", pins.size > 40 && map.getZoom() < 19); // 只看符合的店時圖釘變少，就不用縮小
 map.on("zoomend", crowd);
 const pins = new Map();
 const el = id => pins.get(id)?.getElement()?.firstChild;
@@ -1861,16 +1934,18 @@ const placeUrl = s => s.url || "https://www.google.com/maps/search/?api=1&query=
 
 function drawPins(elig) {
   map.closePopup(); pins.forEach(p => p.remove()); pins.clear();
+  const paint = painter(elig);
   for (const s of S.stores) {
     const i = elig.indexOf(s);
+    if (i < 0 && S.onlyFit) continue; // 只看符合的店
     const p = L.marker([s.lat, s.lng], {title: s.name, icon: L.divIcon({className: "", iconSize: [34, 34],
-      html: `<div class="pin ${i < 0 ? "off" : ""}" style="background:${i < 0 ? "" : color(i, elig.length)}">${esc([...(s.cat || s.name)][0])}</div>`})});
+      html: `<div class="pin ${i < 0 ? "off" : ""}" style="background:${i < 0 ? "" : paint(s, i)}">${esc([...(s.cat || s.name)][0])}</div>`})});
     p.on("click", e => el(s.id)?.classList.contains("on") ? openStore(s) : pickAt(e.originalEvent));
     p.on("keypress", e => { if (e.originalEvent.key === "Enter") openStore(s); });
     p.addTo(map); pins.set(s.id, p);
   }
 }
-const popup = (at, node) => L.popup({offset: [0, map.getContainer().classList.contains("many") ? -2 : -11], autoPanPaddingTopLeft: [10, 60]}).setLatLng(at).setContent(node).openOn(map);
+const popup = (at, node) => L.popup({offset: [0, map.getContainer().classList.contains("many") ? -2 : -11], autoPanPaddingTopLeft: [10, 60], maxHeight: Math.max(150, map.getSize().y - 130)}).setLatLng(at).setContent(node).openOn(map);
 function openStore(s) {
   if (phase !== "idle") return;
   const d = document.createElement("div"), m = walk(s);
@@ -1880,18 +1955,23 @@ function openStore(s) {
   EXT.popup.forEach(f => f(s, d));
   popup([s.lat, s.lng], d);
 }
-/* 選離點擊位置最近的店。好幾家擠在一起分不清時先放大，放到最大還是太近就列出來選 */
+/* 點地圖選店。附近只有一家、或最近的一家明顯比較近，就直接打開；好幾家擠在一起時列出來選，不用一直放大 */
 function pickAt(ev) {
   if (phase !== "idle") return;
   const pt = map.mouseEventToContainerPoint(ev), touch = ev.pointerType ? ev.pointerType !== "mouse" : matchMedia("(pointer:coarse)").matches;
-  const near = S.stores.map(s => ({s, d: map.latLngToContainerPoint([s.lat, s.lng]).distanceTo(pt)})).filter(o => o.d <= (touch ? 24 : 18)).sort((a, b) => a.d - b.d);
+  const near = S.stores.filter(s => pins.has(s.id)).map(s => ({s, d: map.latLngToContainerPoint([s.lat, s.lng]).distanceTo(pt)})).filter(o => o.d <= (touch ? 26 : 18)).sort((a, b) => a.d - b.d);
   if (!near.length) return;
-  const tie = near.filter(o => o.d - near[0].d < (touch ? 9 : 3)).map(o => o.s);
-  if (tie.length < 2) return openStore(tie[0]);
-  const mid = L.latLngBounds(tie.map(s => [s.lat, s.lng])).getCenter();
-  if (map.getZoom() < 19) return map.setView(mid, Math.min(19, map.getZoom() + 2));
-  const d = document.createElement("div"); d.innerHTML = `<b>這裡有 ${tie.length} 家</b><div class="row pick"></div>`;
-  for (const s of tie) { const b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.textContent = s.name; b.onclick = () => openStore(s); d.lastChild.append(b); }
+  if (near.length < 2 || near[1].d - near[0].d >= (touch ? 12 : 6)) return openStore(near[0].s);
+  const list = near.slice(0, 8).map(o => o.s), mid = L.latLngBounds(list.map(s => [s.lat, s.lng])).getCenter(), zoom = map.getZoom() < 19;
+  const d = document.createElement("div");
+  d.innerHTML = `<div class="pickhead"><b>這附近有 ${near.length} 家</b>${zoom ? '<button class="btn" type="button">放大這一區</button>' : ""}</div><div class="row pick"></div>`;
+  if (zoom) d.querySelector("button").onclick = () => { map.closePopup(); map.setView(mid, Math.min(19, map.getZoom() + 2)); };
+  for (const s of list) {
+    const b = document.createElement("button"), pin = el(s.id), off = pin?.classList.contains("off");
+    b.className = "btn"; b.type = "button";
+    b.innerHTML = `<i style="background:${off ? "" : esc(pin?.style.background || "")}"></i><span>${esc(s.name)}${off ? "<small>（不符合目前條件）</small>" : ""}</span>`;
+    b.onclick = () => openStore(s); d.lastChild.append(b);
+  }
   popup(mid, d);
 }
 const color = (i, n) => COLORS[(i === n - 1 && n > 1 && i % COLORS.length === 0) ? 3 : i % COLORS.length];
@@ -1964,9 +2044,9 @@ function render() {
   chips($("cats"), cats, S.offCats, "offCats"); chips($("prices"), prices, S.offPrices, "offPrices");
   if (box) [...$(box).querySelectorAll("input")].find(i => i.value === val)?.focus({preventScroll: true});
 
-  const E = eligible(), n = E.length;
+  const E = wheelOrder(eligible()), n = E.length;
   drawPins(E); drawRing(); crowd();
-  $("disc").style.background = n ? `conic-gradient(${E.map((s, i) => `${color(i, n)} ${i * 360 / n}deg ${(i + 1) * 360 / n}deg`).join(",")})` : "#8d8794";
+  $("disc").style.background = discCSS(E);
   $("ticker").textContent = n ? `${n} 家候選` : noCat() ? "選一下想吃的類別" : "沒有候選店家";
   $("sub").textContent = n ? (n > 1 ? "每家機率相同，按下開始轉轉看" : "只有一家，轉了也是它") : "";
   $("startLab").textContent = "起點：" + S.startType;
@@ -2029,10 +2109,11 @@ const other = (...no) => { // 隨機挑一家，盡量避開指定的店
   const c = pool.map((_, i) => i).filter(i => !no.includes(i));
   return c.length ? c[rnd(c.length)] : pool.length > 1 ? (cur + 1) % pool.length : 0;
 };
-function start() {
-  setMode(null); map.closePopup(); document.body.classList.remove("won"); view("draw"); render();
-  pool = eligible(); cur = -1;
+function start(quickly = fast) { // quickly：一鍵抽選，不用按停止。沒指定時沿用上一次的抽法，「再抽一次」就會照原來的方式
+  fast = quickly; setMode(null); map.closePopup(); document.body.classList.remove("won"); view("draw"); render();
+  pool = wheelOrder(eligible()); cur = -1;
   if (!pool.length) { $(noCat() ? "cats" : "none").scrollIntoView({block: "nearest"}); return; }
+  if (fast) return quickRun();
   phase = "run"; document.body.classList.add("spinning"); lock(true);
   $("hub").textContent = "停止"; $("sub").textContent = "想停就按停止";
   map.fitBounds(L.latLngBounds([S.start, ...pool.map(s => [s.lat, s.lng])]).pad(.2), {maxZoom: 17});
@@ -2112,12 +2193,13 @@ function openShared() {
 }
 
 function lock(on) { document.querySelectorAll(".lock").forEach(e => { e.inert = on; e.style.opacity = on ? .45 : ""; }); }
-$("wheel").onclick = () => { if (phase === "run") stop(); else if (phase === "idle") { passed = []; start(); } };
+$("wheel").onclick = () => { if (phase === "run") stop(); else if (phase === "idle") { passed = []; start(false); } };
 
 /* ===== 畫面切換、點選模式、訊息 ===== */
 function view(v) {
   VIEWS.forEach(k => $("v-" + k).hidden = k !== v);
   document.body.dataset.view = v; $("panel").scrollTop = 0;
+  if (v !== "result") peek = false; mapSync();
   if (v === "stores") renderList();
   if (v !== "edit" && draft) { draft.remove(); draft = null; }
   if (v !== "result") document.body.classList.remove("won");
@@ -2476,6 +2558,104 @@ $("ver").textContent = "版本 " + VERSION;
 
 /* ===== 菜單：結果卡上方的預算摘要（「補上店家菜單資訊」串） ===== */
 EXT.card.push(s => ({info: menuFit(s)}));
+
+/* ===== 手機介面：一鍵抽選、底部抽選列、地圖收合、類別配色（獨立一節，方便和其他改動合併） ===== */
+S.mapOff ??= false; S.onlyFit ??= false; // 地圖收起來、地圖上只看符合的店
+
+/* --- 轉盤和圖釘的顏色 --- */
+const CAT_MIN = 13; // 候選到這個數量、又分屬三種以上類別時，改成同類別同色，一家一色已經分不出來
+const CAT_COLORS = ["#d7263d", "#1b5fd1", "#5b6b00", "#7a2fb8", "#b34700", "#007a87", "#c2186b", "#0b7a50", "#7a4a21", "#3f3aa8", "#4a5560"];
+const catOrder = () => [...new Set(S.stores.map(catOf))].sort((a, b) => (a === NIL) - (b === NIL) || a.localeCompare(b, "zh-Hant")); // 和類別按鈕的順序相同
+const byCat = E => E.length >= CAT_MIN && new Set(E.map(catOf)).size > 2;
+/* 候選在轉盤上的排列順序。按類別配色時把同類別排在一起；這只影響畫面，抽選一律是 drawIndex(候選)，每家機率相同 */
+function wheelOrder(E) {
+  if (!byCat(E)) return E;
+  const rank = new Map(catOrder().map((c, i) => [c, i]));
+  return E.map((s, i) => [rank.get(catOf(s)), i, s]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+/* 回傳「這家店是什麼顏色」的函式：候選少時一家一色，候選多時同類別同色，同一類別的顏色不隨篩選改變 */
+function painter(E) {
+  if (!byCat(E)) return (s, i) => color(i, E.length);
+  const list = catOrder();
+  return s => CAT_COLORS[list.indexOf(catOf(s)) % CAT_COLORS.length];
+}
+function discCSS(E) {
+  const n = E.length, paint = painter(E), out = [];
+  if (!n) return "#8d8794";
+  if (!byCat(E)) return `conic-gradient(${E.map((s, i) => `${paint(s, i)} ${i * 360 / n}deg ${(i + 1) * 360 / n}deg`).join(",")})`;
+  for (let a = 0, b; a < n; a = b) { // 同類別的幾格畫成一段，每家仍各佔 360/n 度；段與段之間留一條深色細線
+    for (b = a + 1; b < n && catOf(E[b]) === catOf(E[a]);) b++;
+    const x = a * 360 / n, y = b * 360 / n, line = Math.min(1.2, (y - x) / 4);
+    out.push(`${paint(E[a])} ${x}deg ${y - line}deg`, `#2b1638 ${y - line}deg ${y}deg`);
+  }
+  return `conic-gradient(${out.join(",")})`;
+}
+
+/* --- 一鍵抽選：先均勻抽出一家，跳幾下就揭曉 --- */
+let fast = false; // 上一次是不是一鍵抽選
+function quickRun() {
+  phase = "slow"; document.body.classList.add("spinning"); lock(true);
+  $("wheel").disabled = true; $("hub").textContent = "抽選中"; $("sub").textContent = "馬上揭曉";
+  map.fitBounds(L.latLngBounds([S.start, ...pool.map(s => [s.lat, s.lng])]).pad(.2), {maxZoom: 17, animate: false});
+  const win = drawIndex(pool), calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const delays = calm || pool.length < 2 ? [] : [90, 90, 100, 120, 150];
+  let k = 0;
+  (function step() {
+    if (k === delays.length) { hop(win, 220); return setTimeout(() => done(pool[win]), calm ? 0 : 380); }
+    hop(k === delays.length - 1 ? other(cur, win) : other(cur), delays[k]); setTimeout(step, delays[k++]);
+  })();
+}
+$("quick").onclick = () => { if (phase === "run") stop(); else if (phase === "idle") { passed = []; start(true); } };
+
+/* --- 底部抽選列：跟著轉盤的狀態變化 --- */
+let nFit = 0;
+function barSync() {
+  const b = $("quick"), idle = phase === "idle";
+  b.disabled = phase === "slow";
+  b.classList.toggle("main", !idle || nFit > 0);
+  b.textContent = phase === "run" ? "停止" : !idle ? "抽選中…" : nFit ? `抽一家・${nFit} 家候選` : noCat() ? "先選想吃的類別" : "沒有候選店家";
+}
+new MutationObserver(barSync).observe($("hub"), {childList: true, characterData: true, subtree: true}); // 轉盤中央的字一變（開始、停止、減速中），底部按鈕就跟著更新
+/* 每次 render() 之後：更新底部按鈕、進階條件的摘要和類別圖例 */
+EXT.render.push(function mobileSync(E) {
+  nFit = E.length; barSync();
+  const cats = $("cats"), list = catOrder(), on = new Set(E.map(catOf));
+  cats.classList.toggle("bycat", byCat(E));
+  if (byCat(E)) cats.querySelectorAll("input").forEach(i => { if (on.has(i.value)) i.nextSibling.style.setProperty("--c", CAT_COLORS[list.indexOf(i.value) % CAT_COLORS.length]); });
+  const set = [S.slot === "now" ? "" : S.slot === "any" ? "不限時段" : MEALS[S.slot], S.startType === START_NAME ? "" : "從" + S.startType + "出發",
+    S.skip ? "排除最近抽過的" : ""].filter(Boolean);
+  $("advNote").textContent = set.length ? set.join("・") : "時段、起點";
+  $("adv").classList.toggle("set", set.length > 0);
+  $("onlyFit").checked = S.onlyFit;
+});
+const mark = s => { el(s.id)?.classList.add("on"); pins.get(s.id)?.setZIndexOffset(1000); };
+$("onlyFit").onchange = e => { S.onlyFit = e.target.checked; render(); };
+
+/* --- 地圖收合（只在手機的直向版面） --- */
+let peek = false, shown = null; // peek：結果頁按「展開地圖看位置」時暫時展開，離開結果頁就恢復；shown：結果卡上的那家店
+const narrow = matchMedia("(max-width:819px)");
+const mapOff = () => narrow.matches && document.body.classList.contains("mapoff");
+function refit() { // 地圖重新出現後，回到該看的地方
+  map.invalidateSize({pan: false});
+  if (mode || phase !== "idle") return;
+  const v = document.body.dataset.view;
+  if (v === "result" && shown) { map.setView([shown.lat, shown.lng], 18, {animate: false}); mark(shown); }
+  else if (v !== "edit" && v !== "near") fitAll(false);
+}
+function mapSync() { // 編輯店家和挑附近店家要看地圖，這兩個畫面不收
+  const off = !!S.mapOff && !peek && !["edit", "near"].includes(document.body.dataset.view);
+  $("mapHide").setAttribute("aria-expanded", !off); $("mapShow").setAttribute("aria-expanded", !off);
+  if (document.body.classList.contains("mapoff") === off) return;
+  document.body.classList.toggle("mapoff", off);
+  if (off) map.invalidateSize({pan: false}); else refit();
+}
+$("mapHide").onclick = () => { S.mapOff = true; peek = false; save(); mapSync(); $("mapShow").focus({preventScroll: true}); };
+$("mapShow").onclick = () => { S.mapOff = false; save(); mapSync(); $("mapHide").focus({preventScroll: true}); };
+narrow.addEventListener("change", () => { if (S.mapOff) refit(); }); // 手機轉成橫向時地圖會回來
+/* 結果卡的「展開地圖看位置」，只在地圖收起來時出現（顯示與否由 CSS 決定） */
+EXT.card.push(() => ({btn: '<button class="btn" id="locate" type="button">展開地圖看位置</button>'}));
+EXT.cardBind.push((s, friend, root) => { shown = s; root.querySelector("#locate").onclick = () => { peek = true; mapSync(); }; });
+mapSync();
 
 /* ===== 啟動 ===== */
 setBase(S.base); loadShared(); openShared(); // loadShared 會先併入最新的內建店家再畫第一次畫面，舊資料裡的篩選條件才不會被當成不存在而清掉
