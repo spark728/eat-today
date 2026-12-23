@@ -1955,24 +1955,28 @@ function openStore(s) {
   EXT.popup.forEach(f => f(s, d));
   popup([s.lat, s.lng], d);
 }
-/* 點地圖選店。附近只有一家、或最近的一家明顯比較近，就直接打開；好幾家擠在一起時列出來選，不用一直放大 */
+/* 點地圖選店。附近只有一家、或最近的一家明顯比較近，就直接打開；幾家擠在一起時列出來選；
+   擠了一大堆就一次放大到分得開，不用一下一下點 */
 function pickAt(ev) {
   if (phase !== "idle") return;
   const pt = map.mouseEventToContainerPoint(ev), touch = ev.pointerType ? ev.pointerType !== "mouse" : matchMedia("(pointer:coarse)").matches;
   const near = S.stores.filter(s => pins.has(s.id)).map(s => ({s, d: map.latLngToContainerPoint([s.lat, s.lng]).distanceTo(pt)})).filter(o => o.d <= (touch ? 26 : 18)).sort((a, b) => a.d - b.d);
   if (!near.length) return;
   if (near.length < 2 || near[1].d - near[0].d >= (touch ? 12 : 6)) return openStore(near[0].s);
-  const list = near.slice(0, 8).map(o => o.s), mid = L.latLngBounds(list.map(s => [s.lat, s.lng])).getCenter(), zoom = map.getZoom() < 19;
+  const box = L.latLngBounds(near.map(o => [o.s.lat, o.s.lng])), canZoom = map.getZoom() < 19;
+  const closer = () => { map.closePopup(); map.setView(box.getCenter(), Math.min(19, Math.max(map.getZoom() + 1, map.getBoundsZoom(box.pad(.3))))); };
+  if (near.length > 6 && canZoom) return closer();
+  const isOff = s => !!el(s.id)?.classList.contains("off"), list = near.slice(0, 8).map(o => o.s).sort((a, b) => isOff(a) - isOff(b)); // 候選排前面，其餘照遠近
   const d = document.createElement("div");
-  d.innerHTML = `<div class="pickhead"><b>這附近有 ${near.length} 家</b>${zoom ? '<button class="btn" type="button">放大這一區</button>' : ""}</div><div class="row pick"></div>`;
-  if (zoom) d.querySelector("button").onclick = () => { map.closePopup(); map.setView(mid, Math.min(19, map.getZoom() + 2)); };
+  d.innerHTML = `<div class="pickhead"><b>這附近有 ${near.length} 家${near.length > list.length ? `，先列最近的 ${list.length} 家` : ""}</b>${canZoom ? '<button class="btn" type="button">放大這一區</button>' : ""}</div><div class="row pick"></div>`;
+  if (canZoom) d.querySelector("button").onclick = closer;
   for (const s of list) {
-    const b = document.createElement("button"), pin = el(s.id), off = pin?.classList.contains("off");
+    const b = document.createElement("button");
     b.className = "btn"; b.type = "button";
-    b.innerHTML = `<i style="background:${off ? "" : esc(pin?.style.background || "")}"></i><span>${esc(s.name)}${off ? "<small>（不符合目前條件）</small>" : ""}</span>`;
+    b.innerHTML = `<i style="background:${isOff(s) ? "" : esc(el(s.id)?.style.background || "")}"></i><span>${esc(s.name)}${isOff(s) ? "<small>（不符合目前條件）</small>" : ""}</span>`;
     b.onclick = () => openStore(s); d.lastChild.append(b);
   }
-  popup(mid, d);
+  popup(box.getCenter(), d);
 }
 const color = (i, n) => COLORS[(i === n - 1 && n > 1 && i % COLORS.length === 0) ? 3 : i % COLORS.length];
 function drawRing() {
