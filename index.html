@@ -1707,7 +1707,7 @@ function clean(o) {
 }
 function normPrice(v) {
   v = String(v ?? "").trim();
-  if (Object.hasOwn(OLD_PRICES, v)) return PRICES[OLD_PRICES[v]];
+  if (Object.prototype.hasOwnProperty.call(OLD_PRICES, v)) return PRICES[OLD_PRICES[v]];
   if (!v || PRICES.includes(v)) return v;
   if (/^\$+$/.test(v)) return PRICES[Math.min(v.length, 4) - 1];
   const n = /^(?:NT\$?|\$)?\s*(\d+)\s*元?$/i.exec(v);
@@ -2441,13 +2441,13 @@ function budgetOf(s, cap) {
   const m = menuBudget(s, cap), i = PRICES.indexOf(s.price), lo = i * 200, hi = i === 3 ? Infinity : lo + 200;
   const src = {in: "店內", ue: "外送價", post: "食記提到"}[m.kind] || "";
   if (m.level === "fit") return {...m, text: m.kind === "ue" ? `外送價 ${m.min} 元起，店內通常更便宜` : `${src} ${m.min} 元起`};
-  if (m.level === "over") return {...m, text: `${src} ${m.min} 元起，超過預算`};
+  if (m.level === "over") return {...m, text: `${src}最便宜的主餐 ${m.min} 元，超過預算`};
   const base = {kind: i < 0 ? m.kind : "range", min: m.min || 0, mains: []};
-  if (i >= 0 && hi <= cap) return {...base, level: "rough", text: `粗略價位 ${s.price}，沒有菜單價可以核對`};
-  if (i >= 0 && lo > cap) return {...base, level: "over", text: `粗略價位 ${s.price}，超過預算`}; // 下限剛好等於上限時算不確定，因為預算含上限
+  if (i >= 0 && hi <= cap) return {...base, level: "rough", text: "依粗略價位算符合，沒有菜單價可以核對"};
+  if (i >= 0 && lo > cap) return {...base, level: "over", text: "粗略價位超過預算"}; // 下限剛好等於上限時算不確定，因為預算含上限
   return {...base, kind: m.level === "unsure" ? m.kind : base.kind, level: "unsure",
-    text: m.level === "unsure" ? (m.kind === "ue" ? `只查到外送價 ${m.min} 元起，店內價不確定` : `查到的主餐 ${m.min} 元起，不確定有沒有更便宜的`)
-      : i >= 0 ? `粗略價位 ${s.price}，不確定有沒有 ${cap} 元內的主餐` : "沒有價格資料"};
+    text: m.level === "unsure" ? (m.kind === "ue" ? `只查到外送價 ${m.min} 元起，店內價不確定` : `查到的主餐最便宜 ${m.min} 元，不確定有沒有更便宜的`)
+      : i >= 0 ? `只有粗略價位，不確定有沒有 ${cap} 元內的主餐` : "沒有價格資料，不確定"};
 }
 function budgetPass(s, c) { const lv = budgetOf(s, c.budget).level; return lv === "fit" || lv === "rough" || lv === "unsure" && !!c.budgetLoose; }
 function renderBudget() {
