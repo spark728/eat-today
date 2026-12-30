@@ -852,7 +852,8 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 
 /* 地圖上的按鈕 */
 .maprow{display:flex;gap:8px;justify-content:flex-end;max-width:100%}
-.mapbtn{height:36px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);padding:0 10px;font-size:14px;white-space:nowrap}
+.mapbtn{height:36px;border:2px solid var(--ink);border-radius:8px;background:var(--paper);padding:0 10px;font-size:14px;white-space:nowrap;flex:none}
+#mapFull{display:inline-flex;align-items:center}#mapFull svg{display:none}
 .mapopt{position:absolute;z-index:800;left:28px;bottom:28px}
 .mapopt span{min-height:36px;padding:4px 10px;font-size:14px;background:var(--paper);color:var(--ink)}
 .mapshow,#locate,.picking .mapopt,.picking .mapbtn,body:not([data-view=draw]):not([data-view=stores]) .mapopt{display:none}
@@ -865,13 +866,23 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .pick small{color:var(--mute)}
 
 @media(min-width:820px){
-  .mapbtn{display:none}
+  .mapbtn,#mapFull{display:none}
   .drawbar{margin:14px -24px 0;padding:12px 24px 22px}
 }
 @media(max-width:819px){
   .wheel{width:124px;height:124px}.hub{inset:26px;font-size:21px}
   .spinning .wheel:disabled .hub{font-size:16px}
   .stage{gap:14px;margin-bottom:12px}
+  /* 地圖高度跟著畫面走：首頁和候選清單約 28%，抽選中約 42%，結果約 30%；點開店家泡泡時撐到 42%，泡泡才放得下。
+     按了「收起地圖」就照下面 mapoff 的規則只留一條，不會自己展開 */
+  body[data-view=draw] .frame,body[data-view=cand] .frame{flex:0 0 28%;min-height:168px}
+  body[data-view=result] .frame{flex:0 0 30%;min-height:168px}
+  body[data-view=draw].spinning .frame,body.mapbig[data-view=draw] .frame,body.mapbig[data-view=cand] .frame,body.mapbig[data-view=result] .frame{flex-basis:42%}
+  /* 全螢幕看地圖：地圖蓋滿畫面。面板用 margin 留在原來的位置和大小，返回時捲動位置不會跑掉 */
+  body.mapfull:not(.picking) .frame{position:fixed;inset:0;z-index:2000}
+  body.mapfull:not(.picking) .panel{margin-top:var(--fh,0);visibility:hidden}
+  body.mapfull #mapHide{display:none}
+  @media(max-width:349px){body:not(.mapfull) #mapFull{padding:0 8px}body:not(.mapfull) #mapFull svg{display:block}body:not(.mapfull) #mapFull span{display:none}} /* 很窄的螢幕只放圖示，底圖選單才不會被擠扁 */
   /* 收起地圖：只留一條有燈泡的紅邊和「展開地圖」。地圖本身留著尺寸藏起來，Leaflet 的計算才不會出錯 */
   body.mapoff:not(.picking) .frame{flex:0 0 auto;min-height:0;height:calc(60px + env(safe-area-inset-top));padding:0;overflow:hidden;
     background:radial-gradient(circle,#ffe9a8 4.5px,rgba(255,233,168,0) 5.5px) 50% calc(100% - 18px)/24px 24px repeat-x var(--red)}
@@ -924,7 +935,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
   <svg id="bulbs" aria-hidden="true"></svg>
   <div id="map" aria-label="店家地圖"></div>
   <div class="maptop">
-    <div class="maprow"><button class="mapbtn" id="mapHide" type="button" aria-controls="map" aria-expanded="true">收起地圖</button><select id="base" aria-label="底圖"></select></div>
+    <div class="maprow"><button class="mapbtn" id="mapFull" type="button" aria-pressed="false" aria-label="全螢幕看地圖"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>全螢幕</span></button><button class="mapbtn" id="mapHide" type="button" aria-controls="map" aria-expanded="true">收起地圖</button><select id="base" aria-label="底圖"></select></div>
     <div class="note" id="pick" hidden><span></span></div>
     <div class="note" id="toast" role="status" hidden><span></span><button type="button"></button></div>
   </div>
@@ -1384,7 +1395,7 @@ const HOP_MS = 130;        // 跳動間隔
 const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 粗略價位：Google 地圖上多數人回報的每人花費，不是菜單價
 const OLD_PRICES = {"100 元以下": 0, "100–200 元": 0, "400 元以上": 2}; // 舊版的價位分級，換算成新的
 const BUDGETS = [80, 100, 150, 200, 300]; // 首頁的每人預算上限（元，含上限）
-const VERSION = "2026-12-30.5";
+const VERSION = "2026-12-30.6";
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
@@ -2095,7 +2106,10 @@ function drawPins(elig) {
   }
   for (const [id, p] of pins) if (!keep.has(id)) { p.remove(); pins.delete(id); }
 }
-const popup = (at, node) => L.popup({offset: [0, map.getContainer().classList.contains("many") ? -2 : -11], autoPanPaddingTopLeft: [10, 60], maxHeight: Math.max(150, map.getSize().y - 130)}).setLatLng(at).setContent(node).openOn(map);
+const popup = (at, node) => {
+  map.closePopup(); mapBig(true); // 手機上地圖預設比較矮，先撐高再算泡泡放不放得下
+  return L.popup({offset: [0, map.getContainer().classList.contains("many") ? -2 : -11], autoPanPaddingTopLeft: [10, 60], maxHeight: Math.max(150, map.getSize().y - 130)}).setLatLng(at).setContent(node).openOn(map);
+};
 function openStore(s) {
   if (phase !== "idle") return;
   const d = document.createElement("div"), m = walk(s);
@@ -2246,6 +2260,7 @@ function start(quickly = fast) { // quickly：一鍵抽選，不用按停止。�
   if (fast) return quickRun();
   phase = "run"; document.body.classList.add("spinning"); lock(true);
   $("hub").textContent = "停止"; $("sub").textContent = "想停就按停止";
+  map.invalidateSize({pan: false}); // 手機上抽選時地圖會變高
   map.fitBounds(L.latLngBounds([S.start, ...pool.map(s => [s.lat, s.lng])]).pad(.2), {maxZoom: 17});
   hop(other(), HOP_MS); timer = setInterval(() => hop(other(cur), HOP_MS), HOP_MS);
 }
@@ -2327,9 +2342,11 @@ $("wheel").onclick = () => { if (phase === "run") stop(); else if (phase === "id
 
 /* ===== 畫面切換、點選模式、訊息 ===== */
 function view(v) {
+  setFull(false); // 換畫面就離開全螢幕地圖
   VIEWS.forEach(k => $("v-" + k).hidden = k !== v);
   document.body.dataset.view = v; $("panel").scrollTop = 0;
   if (v !== "result") peek = false; mapSync();
+  map.invalidateSize({pan: false}); // 手機上每個畫面的地圖高度不一樣
   if (v === "stores") renderList();
   if (v !== "edit" && draft) { draft.remove(); draft = null; }
   if (v !== "result") document.body.classList.remove("won");
@@ -2339,6 +2356,7 @@ let mode = null;
 const PICK = {add: "移動地圖，把圖釘對準店家", start: "移動地圖，把圖釘對準出發位置", move: "移動地圖，把圖釘對準店家"};
 function setMode(m) { // 全螢幕標位置：圖釘固定在中央，移動的是地圖
   const was = mode, c = map.getCenter();
+  if (m) setFull(false);
   mode = m; $("pick").hidden = !m;
   document.body.classList.toggle("picking", !!m);
   if (!m) { if (was) map.invalidateSize({pan: false}); return; }
@@ -2722,6 +2740,7 @@ let fast = false; // 上一次是不是一鍵抽選
 function quickRun() {
   phase = "slow"; document.body.classList.add("spinning"); lock(true);
   $("wheel").disabled = true; $("hub").textContent = "抽選中"; $("sub").textContent = "馬上揭曉";
+  map.invalidateSize({pan: false}); // 手機上抽選時地圖會變高
   map.fitBounds(L.latLngBounds([S.start, ...pool.map(s => [s.lat, s.lng])]).pad(.2), {maxZoom: 17, animate: false});
   const win = drawIndex(pool), calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const delays = calm || pool.length < 2 ? [] : [90, 90, 100, 120, 150];
@@ -2778,6 +2797,29 @@ function mapSync() { // 編輯店家和挑附近店家要看地圖，這兩個�
 $("mapHide").onclick = () => { S.mapOff = true; peek = false; save(); mapSync(); $("mapShow").focus({preventScroll: true}); };
 $("mapShow").onclick = () => { S.mapOff = false; save(); mapSync(); $("mapHide").focus({preventScroll: true}); };
 narrow.addEventListener("change", () => { if (S.mapOff) refit(); }); // 手機轉成橫向時地圖會回來
+/* --- 地圖高度：點開店家泡泡時暫時撐高，關掉就縮回去（高度本身由 CSS 依畫面決定） --- */
+let big = false;
+function mapBig(on) {
+  on = !!on && narrow.matches;
+  if (on === big) return;
+  big = on; document.body.classList.toggle("mapbig", on);
+  map.invalidateSize({pan: false});
+}
+map.on("popupclose", () => mapBig(false));
+/* --- 全螢幕看地圖（只在手機的直向版面）：按「返回」或 Esc 回到原來的畫面 --- */
+let full = false;
+function setFull(on) {
+  on = !!on && narrow.matches && !mode && !mapOff();
+  if (on === full) return;
+  if (on) document.body.style.setProperty("--fh", frame.offsetHeight + "px"); // 地圖原本佔的高度，留給面板當上方的空位
+  full = on; document.body.classList.toggle("mapfull", on);
+  $("panel").inert = on; // 蓋在底下的面板不能被鍵盤或報讀點到
+  const b = $("mapFull"); b.lastChild.textContent = on ? "返回" : "全螢幕"; b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "離開全螢幕地圖" : "全螢幕看地圖");
+  map.invalidateSize({animate: false}); // 地圖中心留在原來的地方
+}
+$("mapFull").onclick = () => setFull(!full);
+addEventListener("keydown", e => { if (e.key === "Escape" && full && !mode) setFull(false); });
+narrow.addEventListener("change", () => { setFull(false); mapBig(false); });
 /* 結果卡的「展開地圖看位置」，只在地圖收起來時出現（顯示與否由 CSS 決定） */
 EXT.card.push(() => ({btn: '<button class="btn" id="locate" type="button">展開地圖看位置</button>'}));
 EXT.cardBind.push((s, friend, root) => { shown = s; root.querySelector("#locate").onclick = () => { peek = true; mapSync(); }; });
