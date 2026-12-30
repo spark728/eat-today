@@ -1598,11 +1598,12 @@ const DAYS = "日一二三四五六", NIL = "未填";
    這一節由「補上店家菜單資訊」串維護，資料和程式都由專案資料夾 eat-today/menus/ 的 build.py 產生。
    用 SEED 的 name 當鍵，查不到菜單的店不用列。
    src 是價格來源：in = 店內價（via 說明是哪裡查到的）、ue = 外送參考價（比店內貴；預設是 Uber Eats，via: "fp" 是 foodpanda）、post = 食記價（網友食記寫的店內價，沒向店家確認）。
-   at 是查到價格的年月，post 則是食記的年月。old: true 代表四年以上的舊食記，只列給人參考，不拿來比預算，也不抽主餐。items 是 [品名, 價格, 類型]。類型省略代表一人份主餐，只有主餐會拿來比預算；
+   at 是查到價格的年月，post 則是食記的年月，每一份都要有。items 是 [品名, 價格, 類型]。類型省略代表一人份主餐，只有主餐會拿來比預算；
    其他類型見 MENU_TYPE，例如小菜、小碗飯、多人餐、以顆計價的品項。
    hasMin: true 代表 items 已經列到這份菜單最便宜的主餐，預算比它低就能確定吃不到；沒寫代表只列了部分品項。
-   other: true 是同品牌別家分店的價格，note 寫明是哪一家。
-   shop 是另外查到的店內價，格式相同，src 只能是 in 或 post；外送價的清單照留。兩份都會拿來比預算，顯示時 shop 排前面。 */
+   shop 是另外查到的店內價，格式相同，src 只能是 in 或 post；外送價的清單照留。兩份都會拿來比預算，顯示時 shop 排前面。
+   只供參考的清單：other: true（同品牌別家分店的價格，note 寫明是哪一家）、old: true（四年以上的舊食記），和 at 超過 MENU_MAX_MONTHS 個月的。
+   這些照樣列在結果卡上並說明原因，但不拿來比預算，也不抽主餐。 */
 const MENUS = {
   "SUBWAY 三峽北大店": {"src": "in", "via": "brand", "at": "2026-09", "hasMin": true, "items": [["素食蔬菜", 92], ["火腿", 108], ["嫩切雞肉", 113], ["鮪魚", 128], ["香烤雞肉", 128], ["照燒雞肉", 131], ["義大利牛肉丸", 132], ["燒烤牛肉", 147]], "note": "6 吋單點價，套餐加 48 元起"},
   "肯德基": {"src": "in", "via": "brand", "at": "2026-12", "items": [["吮指嫩雞蛋堡（早餐）", 56], ["花生吮指嫩雞蛋堡（早餐）", 65], ["咔啦雞腿堡", 95], ["紐奧良烤雞腿堡", 95], ["咔啦脆雞（1 塊）", 71, "unit"], ["上校薄皮嫩雞（1 塊）", 71, "unit"], ["雞汁風味飯", 50, "side"]], "note": "單點價，套餐另計"},
@@ -1755,12 +1756,19 @@ const MENU_TYPE = {side: "小菜", snack: "點心", bowl: "小碗", soup: "湯",
 /* 價格種類的標示，m 是一份價格清單或 menuPicks 的一道菜 */
 const menuTag = m => `（${MENU_SRC[m.src].name}${m.other ? "，別家分店" : ""}）`;
 const UE_MARKUP = 2; // 外送價通常比店內貴二到六成，早餐店有時接近兩倍；外送價最便宜的主餐超過預算的兩倍，才當作店內也吃不到
+const MENU_OTHER_OK = false; // 別家分店的價格能不能拿來比預算：false 只供參考，true 當成這家店的價格一起比
+const MENU_MAX_MONTHS = 24; // 價格查到現在超過這麼多個月就算舊價，用今天的日期算
+const menuStale = m => { const d = new Date(), [y, mo] = (m.at || "").split("-"); return !!m.old || !((d.getFullYear() - y) * 12 + d.getMonth() + 1 - mo <= MENU_MAX_MONTHS); }; // 沒有年月的也算舊價
+/* 這份清單是不是只供參考 */
+const menuRefOnly = m => menuStale(m) || !!m.other && !MENU_OTHER_OK;
 /* 每人主餐預算上限（含），0 是不限。有 cond() 時用這次篩選實際套用的預算（例如多人聚餐取最低的那一位），沒有就讀 S.budget */
 const menuCap = () => +((typeof cond === "function" ? cond({}).budget : null) ?? S.budget) || 0;
-/* 一家店的價格清單，另外查到的店內價（shop）排在前面 */
-const menuLists = s => { const m = MENUS[s.name]; return m ? m.shop ? [m.shop, m] : [m] : []; };
-/* 一份清單裡可以拿來比預算的一人份主餐，由便宜到貴；舊價不比 */
-const listMains = m => m.old ? [] : m.items.filter(i => !i[2]).map(i => ({name: i[0], price: i[1]})).sort((a, b) => a.price - b.price);
+/* 一家店的價格清單：可以比預算的在前，只供參考的在後；同一類裡店內價（shop）在前 */
+const menuLists = s => { const m = MENUS[s.name]; return m ? (m.shop ? [m.shop, m] : [m]).sort((a, b) => menuRefOnly(a) - menuRefOnly(b)) : []; };
+/* 一份清單裡的一人份主餐，由便宜到貴 */
+const mainsOf = m => m.items.filter(i => !i[2]).map(i => ({name: i[0], price: i[1]})).sort((a, b) => a.price - b.price);
+/* 可以拿來比預算的主餐，只供參考的清單不算 */
+const listMains = m => menuRefOnly(m) ? [] : mainsOf(m);
 /* 有主餐可以比的清單。兩份都有時，以最便宜的主餐比較低的那一份為準，一樣低就用店內價：
    店內價常常只查到一兩道，外送價的清單裡可能有更便宜的，而外送價在預算內，店內也會在預算內 */
 const menuPriced = s => menuLists(s).map(m => ({m, mains: listMains(m)})).filter(l => l.mains.length);
@@ -1769,7 +1777,7 @@ const menuBest = ls => ls.reduce((a, l) => l.mains[0].price < a.mains[0].price ?
 const menuMains = s => { const ls = menuPriced(s); return ls.length ? menuBest(ls).mains : []; };
 /* 這家店在每人 cap 元（含）以內吃不吃得到一份主餐，給預算篩選用。
    level：fit = 有主餐符合（cap 是 0 時一律 fit）；over = 確定最便宜的主餐也超過；unsure = 有主餐價格但無法確定；
-   none = 沒有菜單、只有舊價（old），或菜單裡沒有可以拿來比的一人份主餐（例如只有單件價的滷味）。
+   none = 沒有菜單、只有只供參考的清單（見 menuRef），或菜單裡沒有可以拿來比的一人份主餐（例如只有單件價的滷味）。
    over 只在兩種情況給：店內價而且已列到最便宜的主餐（hasMin），或外送價已列到最便宜的主餐而且超過 cap 的 UE_MARKUP 倍。
    kind 是拿來判斷的那一份的來源（in、ue、post），other 是 true 代表那是別家分店的價格，min 是那一份最便宜的主餐，mains 是那一份裡符合的主餐，由便宜到貴。 */
 function menuBudget(s, cap = menuCap()) {
@@ -1781,33 +1789,43 @@ function menuBudget(s, cap = menuCap()) {
   const over = lists.find(l => l.m.hasMin && (l.m.src === "in" || l.m.src === "ue" && low(l) > cap * UE_MARKUP));
   return over ? give(over, "over") : give(best, "unsure");
 }
+/* 只供參考的清單裡最便宜的主餐，給候選清單和結果卡寫「參考：別家分店外送價 55 元起」。
+   src 是來源，other 是別家分店，stale 是舊價（old 或超過 MENU_MAX_MONTHS 個月），at 是年月。沒有這種清單，或清單裡沒有主餐時是 null */
+function menuRef(s) {
+  const lists = menuLists(s).filter(menuRefOnly).map(m => ({m, mains: mainsOf(m)})).filter(l => l.mains.length);
+  if (!lists.length) return null;
+  const {m, mains} = menuBest(lists);
+  return {src: m.src, other: !!m.other, stale: menuStale(m), min: mains[0].price, at: m.at};
+}
 /* 抽一道主餐的候選：店內價符合的，加上外送參考價也在預算內、店內價那一份沒列到的 */
 function menuPicks(s, cap = menuCap()) {
   const seen = new Set(), out = [];
   for (const m of menuLists(s)) for (const d of listMains(m)) if (!seen.has(d.name)) { seen.add(d.name); if (!(cap > 0) || d.price <= cap) out.push({...d, src: m.src, other: !!m.other}); }
   return out;
 }
-/* 結果卡的菜單區：有預算時先列符合預算的主餐，並可以再抽一道主餐。同時有店內價和外送價時分成兩段，各自寫來源和年月 */
+/* 結果卡的菜單區：有預算時先列符合預算的主餐，並可以再抽一道主餐。同時有店內價和外送價時分成兩段，各自寫來源和年月；
+   只供參考的那一段寫明原因，不分「N 元以內」 */
 function menuHTML(s, cap = menuCap()) {
   const lists = menuLists(s), find = "https://www.google.com/search?q=" + encodeURIComponent((s.mapName || s.name) + " 菜單");
   const link = text => `<a target="_blank" rel="noopener" href="${esc(find)}">${text}</a>`;
   if (!lists.length) return `<p class="menu-none">還沒有這家的菜單，${link("上網查菜單")}</p>`;
   const b = menuBudget(s, cap), picks = menuPicks(s, cap), two = lists.length > 1, shown = new Set();
-  const row = i => { // data-n 是抽主餐時要亮起來的那一列；兩段都有同一道時只標店內價那一列
-    const main = !i[2] && !shown.has(i[0]); if (main) shown.add(i[0]);
+  const row = (i, ref) => { // data-n 是抽主餐時要亮起來的那一列；兩段都有同一道時只標前面那一列，只供參考的不標
+    const main = !ref && !i[2] && !shown.has(i[0]); if (main) shown.add(i[0]);
     return `<li${main ? ` data-n="${esc(i[0])}"` : ""}><span>${esc(i[0])}${i[2] ? `<small>${esc(MENU_TYPE[i[2]] || "")}</small>` : ""}</span><b>${esc(i[1])} 元</b></li>`;
   };
-  const ul = items => `<ul>${items.map(row).join("")}</ul>`;
+  const ul = (items, ref) => `<ul>${items.map(i => row(i, ref)).join("")}</ul>`;
   const part = m => {
     const src = MENU_SRC[m.src], via = MENU_VIA[m.via] || src.from, fits = cap > 0 ? listMains(m).filter(d => d.price <= cap) : [];
     const rest = m.items.filter(i => i[2] || !fits.some(d => d.name === i[0]));
-    const old = m.old ? `<p class="warn">這是 ${esc(m.at.slice(0, 4))} 年食記裡的舊價，現在多半更貴，只供參考，不拿來比預算。</p>` : "";
+    const ref = menuRefOnly(m), away = m.other ? "別家分店" : "";
+    const note = !ref ? "" : `<p class="warn">${!menuStale(m) ? `這是${away}的價格` : !m.at ? `這份${away && away + "的"}價格沒有日期` : `這是${away} ${esc(m.at.slice(0, 4))} 年${m.src === "post" ? "食記裡" : ""}的舊價，現在多半更貴`}，只供參考，不拿來比預算。</p>`;
     const body = fits.length ? `<h3>${cap} 元以內的主餐${menuTag(m)}</h3>${ul(fits.map(d => [d.name, d.price]))}` + (rest.length ? `<h3>其他品項${two ? menuTag(m) : ""}</h3>${ul(rest)}` : "")
-      : `<h3>${src.name}${m.other ? "（別家分店）" : ""}</h3>` + old + ul(m.items);
+      : `<h3>${src.name}${m.other ? "（別家分店）" : ""}</h3>` + note + ul(m.items, ref);
     const from = [src.name + (via ? `（${via}）` : ""), m.at && m.at.replace("-", " 年 ").replace(/ 0/, " ") + (m.src === "post" ? " 月寫的" : " 月查"), m.note].filter(Boolean).join("；");
     return {body, from: esc(from) + "。"};
   };
-  const why = !(cap > 0) || b.level === "fit" || lists.every(m => m.old) ? "" : b.min === null ? `還沒查到這家的主餐價格，不確定 ${cap} 元夠不夠。`
+  const why = !(cap > 0) || b.level === "fit" || lists.every(menuRefOnly) ? "" : b.min === null ? `還沒查到這家的主餐價格，不確定 ${cap} 元夠不夠。`
     : b.kind === "ue" ? `外送參考價最便宜的主餐是 ${b.min} 元，超過 ${cap} 元；${b.level === "over" ? "店內應該也超過。" : "店內通常比較便宜，有機會吃得到。"}`
     : b.level === "over" ? `最便宜的主餐是 ${b.min} 元，超過 ${cap} 元。`
     : `查到的主餐最便宜是 ${b.min} 元，超過 ${cap} 元；菜單沒有列完，店內可能有更便宜的。`;
