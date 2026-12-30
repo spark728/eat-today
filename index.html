@@ -819,6 +819,7 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .menu a,.menu-none a{color:var(--ink);font-weight:700}
 .menu-fit{background:var(--sun);border:2px solid var(--ink);border-radius:10px;padding:6px 10px;margin:10px 0 12px;line-height:1.5}
 .menu-fit b{margin-right:8px;white-space:nowrap}
+.menu-part+.menu-part{border-top:1px dashed var(--ink);margin-top:12px;padding-top:4px}
 </style>
 <style>/* 預算（主串） */
 #budget{gap:6px}#budget .chip span{padding:6px 10px}
@@ -1596,10 +1597,12 @@ const DAYS = "日一二三四五六", NIL = "未填";
 /* ===== 菜單 =====
    這一節由「補上店家菜單資訊」串維護，資料和程式都由專案資料夾 eat-today/menus/ 的 build.py 產生。
    用 SEED 的 name 當鍵，查不到菜單的店不用列。
-   src 是價格來源：in = 店內價（via 說明是哪裡查到的）、ue = 外送價（比店內貴；預設是 Uber Eats，via: "fp" 是 foodpanda）、post = 網友食記（沒向店家確認）。
+   src 是價格來源：in = 店內價（via 說明是哪裡查到的）、ue = 外送參考價（比店內貴；預設是 Uber Eats，via: "fp" 是 foodpanda）、post = 食記價（網友食記寫的店內價，沒向店家確認）。
    at 是查到價格的年月，post 則是食記的年月。old: true 代表四年以上的舊食記，只列給人參考，不拿來比預算，也不抽主餐。items 是 [品名, 價格, 類型]。類型省略代表一人份主餐，只有主餐會拿來比預算；
    其他類型見 MENU_TYPE，例如小菜、小碗飯、多人餐、以顆計價的品項。
-   hasMin: true 代表 items 已經列到這份菜單最便宜的主餐，預算比它低就能確定吃不到；沒寫代表只列了部分品項。 */
+   hasMin: true 代表 items 已經列到這份菜單最便宜的主餐，預算比它低就能確定吃不到；沒寫代表只列了部分品項。
+   other: true 是同品牌別家分店的價格，note 寫明是哪一家。
+   shop 是另外查到的店內價，格式相同，src 只能是 in 或 post；外送價的清單照留。兩份都會拿來比預算，顯示時 shop 排前面。 */
 const MENUS = {
   "SUBWAY 三峽北大店": {"src": "in", "via": "brand", "at": "2026-09", "hasMin": true, "items": [["素食蔬菜", 92], ["火腿", 108], ["嫩切雞肉", 113], ["鮪魚", 128], ["香烤雞肉", 128], ["照燒雞肉", 131], ["義大利牛肉丸", 132], ["燒烤牛肉", 147]], "note": "6 吋單點價，套餐加 48 元起"},
   "肯德基": {"src": "in", "via": "brand", "at": "2026-12", "items": [["吮指嫩雞蛋堡（早餐）", 56], ["花生吮指嫩雞蛋堡（早餐）", 65], ["咔啦雞腿堡", 95], ["紐奧良烤雞腿堡", 95], ["咔啦脆雞（1 塊）", 71, "unit"], ["上校薄皮嫩雞（1 塊）", 71, "unit"], ["雞汁風味飯", 50, "side"]], "note": "單點價，套餐另計"},
@@ -1744,66 +1747,88 @@ for (const k in MENU_SAME) MENUS[k] = MENUS[MENU_SAME[k]];
 for (const k of ["向陽冬瓜肉飯 北大店", "蒸好吃 大觀店"]) { const m = MENUS[k]; MENUS[k] = {...m, other: true, ...(m.shop && {shop: {...m.shop, other: true}})}; }
 const MENU_SRC = {
   in: {name: "店內價", from: ""},
-  ue: {name: "外送價", from: "Uber Eats，店內通常比較便宜"},
-  post: {name: "網友食記", from: "沒有向店家確認"}
+  ue: {name: "外送參考價", from: "Uber Eats，店內通常比較便宜"},
+  post: {name: "食記價", from: "網友食記寫的店內價，沒有向店家確認"}
 };
 const MENU_VIA = {brand: "品牌公告或媒體整理", site: "店家官網或線上點餐", photo: "店家公布的菜單照片", fp: "foodpanda，店內通常比較便宜"};
 const MENU_TYPE = {side: "小菜", snack: "點心", bowl: "小碗", soup: "湯", dish: "單點菜", share: "多人餐", unit: "單件價", drink: "飲料", add: "加購"};
-const MENU_TAG = {in: "", ue: "（外送價）", post: "（網友食記）"};
+/* 價格種類的標示，m 是一份價格清單或 menuPicks 的一道菜 */
+const menuTag = m => `（${MENU_SRC[m.src].name}${m.other ? "，別家分店" : ""}）`;
 const UE_MARKUP = 2; // 外送價通常比店內貴二到六成，早餐店有時接近兩倍；外送價最便宜的主餐超過預算的兩倍，才當作店內也吃不到
 /* 每人主餐預算上限（含），0 是不限。有 cond() 時用這次篩選實際套用的預算（例如多人聚餐取最低的那一位），沒有就讀 S.budget */
 const menuCap = () => +((typeof cond === "function" ? cond({}).budget : null) ?? S.budget) || 0;
-const menuMains = s => { const m = MENUS[s.name]; return !m || m.old ? [] : m.items.filter(i => !i[2]).map(i => ({name: i[0], price: i[1]})).sort((a, b) => a.price - b.price); };
+/* 一家店的價格清單，另外查到的店內價（shop）排在前面 */
+const menuLists = s => { const m = MENUS[s.name]; return m ? m.shop ? [m.shop, m] : [m] : []; };
+/* 一份清單裡可以拿來比預算的一人份主餐，由便宜到貴；舊價不比 */
+const listMains = m => m.old ? [] : m.items.filter(i => !i[2]).map(i => ({name: i[0], price: i[1]})).sort((a, b) => a.price - b.price);
+/* 有主餐可以比的清單。兩份都有時，以最便宜的主餐比較低的那一份為準，一樣低就用店內價：
+   店內價常常只查到一兩道，外送價的清單裡可能有更便宜的，而外送價在預算內，店內也會在預算內 */
+const menuPriced = s => menuLists(s).map(m => ({m, mains: listMains(m)})).filter(l => l.mains.length);
+const menuBest = ls => ls.reduce((a, l) => l.mains[0].price < a.mains[0].price ? l : a);
+/* 這家店可以比預算的主餐 */
+const menuMains = s => { const ls = menuPriced(s); return ls.length ? menuBest(ls).mains : []; };
 /* 這家店在每人 cap 元（含）以內吃不吃得到一份主餐，給預算篩選用。
    level：fit = 有主餐符合（cap 是 0 時一律 fit）；over = 確定最便宜的主餐也超過；unsure = 有主餐價格但無法確定；
    none = 沒有菜單、只有舊價（old），或菜單裡沒有可以拿來比的一人份主餐（例如只有單件價的滷味）。
    over 只在兩種情況給：店內價而且已列到最便宜的主餐（hasMin），或外送價已列到最便宜的主餐而且超過 cap 的 UE_MARKUP 倍。
-   kind 是價格依據（in、ue、post）；min 是已知最便宜的主餐價格；mains 是符合的主餐，由便宜到貴。 */
+   kind 是拿來判斷的那一份的來源（in、ue、post），other 是 true 代表那是別家分店的價格，min 是那一份最便宜的主餐，mains 是那一份裡符合的主餐，由便宜到貴。 */
 function menuBudget(s, cap = menuCap()) {
-  const m = MENUS[s.name], all = menuMains(s);
-  if (!m || !all.length) return {level: "none", kind: m ? m.src : "", min: null, mains: []};
-  const kind = m.src, min = all[0].price;
-  if (!(cap > 0)) return {level: "fit", kind, min, mains: all};
-  const mains = all.filter(d => d.price <= cap);
-  const sure = !!m.hasMin && (kind === "in" || kind === "ue" && min > cap * UE_MARKUP);
-  return {level: mains.length ? "fit" : sure ? "over" : "unsure", kind, min, mains};
+  const lists = menuPriced(s), low = l => l.mains[0].price;
+  if (!lists.length) return {level: "none", kind: MENUS[s.name] ? MENUS[s.name].src : "", min: null, mains: []};
+  const give = (l, level) => ({level, kind: l.m.src, other: !!l.m.other, min: low(l), mains: level === "fit" ? l.mains.filter(d => !(cap > 0) || d.price <= cap) : []});
+  const best = menuBest(lists);
+  if (!(cap > 0) || low(best) <= cap) return give(best, "fit");
+  const over = lists.find(l => l.m.hasMin && (l.m.src === "in" || l.m.src === "ue" && low(l) > cap * UE_MARKUP));
+  return over ? give(over, "over") : give(best, "unsure");
 }
-/* 結果卡的菜單區：有預算時先列符合預算的主餐，並可以再抽一道主餐 */
+/* 抽一道主餐的候選：店內價符合的，加上外送參考價也在預算內、店內價那一份沒列到的 */
+function menuPicks(s, cap = menuCap()) {
+  const seen = new Set(), out = [];
+  for (const m of menuLists(s)) for (const d of listMains(m)) if (!seen.has(d.name)) { seen.add(d.name); if (!(cap > 0) || d.price <= cap) out.push({...d, src: m.src, other: !!m.other}); }
+  return out;
+}
+/* 結果卡的菜單區：有預算時先列符合預算的主餐，並可以再抽一道主餐。同時有店內價和外送價時分成兩段，各自寫來源和年月 */
 function menuHTML(s, cap = menuCap()) {
-  const m = MENUS[s.name], find = "https://www.google.com/search?q=" + encodeURIComponent((s.mapName || s.name) + " 菜單");
+  const lists = menuLists(s), find = "https://www.google.com/search?q=" + encodeURIComponent((s.mapName || s.name) + " 菜單");
   const link = text => `<a target="_blank" rel="noopener" href="${esc(find)}">${text}</a>`;
-  if (!m) return `<p class="menu-none">還沒有這家的菜單，${link("上網查菜單")}</p>`;
-  const src = MENU_SRC[m.src], via = MENU_VIA[m.via] || src.from, b = menuBudget(s, cap), fits = cap > 0 ? b.mains : [];
-  const row = i => `<li${i[2] ? "" : ` data-n="${esc(i[0])}"`}><span>${esc(i[0])}${i[2] ? `<small>${esc(MENU_TYPE[i[2]] || "")}</small>` : ""}</span><b>${esc(i[1])} 元</b></li>`;
-  const rest = m.items.filter(i => i[2] || !fits.some(d => d.name === i[0]));
-  let body;
-  if (fits.length) body = `<h3>${cap} 元以內的主餐${MENU_TAG[b.kind]}</h3><ul>${fits.map(d => row([d.name, d.price])).join("")}</ul>`
-    + (rest.length ? `<h3>其他品項</h3><ul>${rest.map(row).join("")}</ul>` : "");
-  else {
-    const why = m.old ? `這是 ${m.at.slice(0, 4)} 年食記裡的舊價，現在多半更貴，只供參考，不拿來比預算。` : !(cap > 0) ? "" : b.min === null ? `還沒查到這家的主餐價格，不確定 ${cap} 元夠不夠。`
-      : b.kind === "ue" ? `外送價最便宜的主餐是 ${b.min} 元，超過 ${cap} 元；${b.level === "over" ? "店內應該也超過。" : "店內通常比較便宜，有機會吃得到。"}`
-      : b.level === "over" ? `最便宜的主餐是 ${b.min} 元，超過 ${cap} 元。`
-      : `查到的主餐最便宜是 ${b.min} 元，超過 ${cap} 元；菜單沒有列完，店內可能有更便宜的。`;
-    body = (why ? `<p class="warn">${why}</p>` : "") + `<ul>${m.items.map(row).join("")}</ul>`;
-  }
-  const can = cap > 0 ? fits.length : b.mains.length;
-  const dish = can ? `<div class="dish"><button class="btn" type="button" data-dish="${esc(s.name)}" data-cap="${+cap || 0}">抽一道主餐</button><b class="dish-out" role="status" hidden></b></div>` : "";
-  const from = [src.name + (via ? `（${via}）` : ""), m.at && m.at.replace("-", " 年 ").replace(/ 0/, " ") + (m.src === "post" ? " 月寫的" : " 月查"), m.note].filter(Boolean).join("；");
-  return `<details class="menu" open><summary>菜單參考</summary>${body}${dish}
-    <p>${esc(from)}。${link("查完整菜單")}</p></details>`;
+  if (!lists.length) return `<p class="menu-none">還沒有這家的菜單，${link("上網查菜單")}</p>`;
+  const b = menuBudget(s, cap), picks = menuPicks(s, cap), two = lists.length > 1, shown = new Set();
+  const row = i => { // data-n 是抽主餐時要亮起來的那一列；兩段都有同一道時只標店內價那一列
+    const main = !i[2] && !shown.has(i[0]); if (main) shown.add(i[0]);
+    return `<li${main ? ` data-n="${esc(i[0])}"` : ""}><span>${esc(i[0])}${i[2] ? `<small>${esc(MENU_TYPE[i[2]] || "")}</small>` : ""}</span><b>${esc(i[1])} 元</b></li>`;
+  };
+  const ul = items => `<ul>${items.map(row).join("")}</ul>`;
+  const part = m => {
+    const src = MENU_SRC[m.src], via = MENU_VIA[m.via] || src.from, fits = cap > 0 ? listMains(m).filter(d => d.price <= cap) : [];
+    const rest = m.items.filter(i => i[2] || !fits.some(d => d.name === i[0]));
+    const old = m.old ? `<p class="warn">這是 ${esc(m.at.slice(0, 4))} 年食記裡的舊價，現在多半更貴，只供參考，不拿來比預算。</p>` : "";
+    const body = fits.length ? `<h3>${cap} 元以內的主餐${menuTag(m)}</h3>${ul(fits.map(d => [d.name, d.price]))}` + (rest.length ? `<h3>其他品項${two ? menuTag(m) : ""}</h3>${ul(rest)}` : "")
+      : `<h3>${src.name}${m.other ? "（別家分店）" : ""}</h3>` + old + ul(m.items);
+    const from = [src.name + (via ? `（${via}）` : ""), m.at && m.at.replace("-", " 年 ").replace(/ 0/, " ") + (m.src === "post" ? " 月寫的" : " 月查"), m.note].filter(Boolean).join("；");
+    return {body, from: esc(from) + "。"};
+  };
+  const why = !(cap > 0) || b.level === "fit" || lists.every(m => m.old) ? "" : b.min === null ? `還沒查到這家的主餐價格，不確定 ${cap} 元夠不夠。`
+    : b.kind === "ue" ? `外送參考價最便宜的主餐是 ${b.min} 元，超過 ${cap} 元；${b.level === "over" ? "店內應該也超過。" : "店內通常比較便宜，有機會吃得到。"}`
+    : b.level === "over" ? `最便宜的主餐是 ${b.min} 元，超過 ${cap} 元。`
+    : `查到的主餐最便宜是 ${b.min} 元，超過 ${cap} 元；菜單沒有列完，店內可能有更便宜的。`;
+  const dish = picks.length ? `<div class="dish"><button class="btn" type="button" data-dish="${esc(s.name)}" data-cap="${+cap || 0}">抽一道主餐</button><b class="dish-out" role="status" hidden></b></div>` : "";
+  const parts = lists.map(part), more = link("查完整菜單");
+  return `<details class="menu" open><summary>菜單參考</summary>${why ? `<p class="warn">${why}</p>` : ""}`
+    + (two ? `${parts.map(x => `<div class="menu-part">${x.body}<p>${x.from}</p></div>`).join("")}${dish}<p>${more}</p>` : `${parts[0].body}${dish}<p>${parts[0].from}${more}</p>`) + "</details>";
 }
-/* 結果卡資料列後面的一行摘要：這個預算在這家吃得到哪幾道主餐。沒有設預算或沒有確定符合的主餐時不顯示 */
+/* 結果卡資料列後面的一行摘要：這個預算在這家吃得到哪幾道主餐，店內價先寫。沒有設預算或沒有確定符合的主餐時不顯示 */
 function menuFit(s, cap = menuCap()) {
-  const b = cap > 0 ? menuBudget(s, cap) : null;
-  if (!b || b.level !== "fit") return "";
-  return `<p class="menu-fit"><b>${cap} 元以內${MENU_TAG[b.kind]}</b>${b.mains.slice(0, 3).map(d => `${esc(d.name)} ${esc(d.price)} 元`).join("、")}${b.mains.length > 3 ? `，共 ${b.mains.length} 道` : ""}</p>`;
+  const picks = cap > 0 ? menuPicks(s, cap) : [];
+  if (!picks.length) return "";
+  const list = picks.filter(d => d.src === picks[0].src), also = picks.length - list.length;
+  return `<p class="menu-fit"><b>${cap} 元以內${menuTag(picks[0])}</b>${list.slice(0, 3).map(d => `${esc(d.name)} ${esc(d.price)} 元`).join("、")}${list.length > 3 ? `，共 ${list.length} 道` : ""}${also ? `；外送參考價另有 ${also} 道` : ""}</p>`;
 }
 /* 抽一道主餐：每道機率相同，有別道可選時不連續抽到同一道 */
 let dishBusy = false; const dishLast = {};
 document.addEventListener("click", e => {
   const btn = e.target.closest ? e.target.closest("[data-dish]") : null;
   if (!btn || dishBusy) return;
-  const box = btn.closest(".menu"), name = btn.dataset.dish, list = menuBudget({name}, +btn.dataset.cap).mains;
+  const box = btn.closest(".menu"), name = btn.dataset.dish, list = menuPicks({name}, +btn.dataset.cap);
   if (!box || !list.length) return;
   const rows = [...box.querySelectorAll("li[data-n]")], out = box.querySelector(".dish-out");
   const light = d => rows.forEach(r => r.classList.toggle("on", r.dataset.n === d.name));
@@ -1811,7 +1836,7 @@ document.addEventListener("click", e => {
   const win = pool[rnd(pool.length)];
   const done = () => {
     dishBusy = false; dishLast[name] = win.name; light(win);
-    out.textContent = `就點 ${win.name}，${win.price} 元`; out.hidden = false;
+    out.textContent = `就點 ${win.name}，${win.price} 元${menuTag(win)}`; out.hidden = false;
     btn.textContent = list.length > 1 ? "再抽一道" : "符合的只有這一道"; btn.disabled = list.length < 2;
     const r = rows.find(x => x.dataset.n === win.name); if (r) r.scrollIntoView({block: "nearest"});
   };
