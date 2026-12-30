@@ -824,6 +824,37 @@ dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 <style>/* 預算（主串） */
 #budget{gap:6px}#budget .chip span{padding:6px 10px}
 #looseBox{margin:8px 0 0}
+/* 價格種類的標示：店內價、外送參考價、食記價、概略價位、價格待確認。不只靠顏色分，字本身就不一樣 */
+.ptag{display:inline-block;font-style:normal;font-size:13px;font-weight:700;line-height:1.4;border:2px solid var(--ink);border-radius:6px;padding:0 6px;margin-right:6px;white-space:nowrap;background:var(--paper);color:var(--ink)}
+.ptag.in{background:var(--ink);color:#fff}
+.ptag.ue,.ptag.post{background:var(--sun2)}
+.ptag.none{border-style:dashed}
+.card dd .ptag{vertical-align:1px}
+</style>
+<style>/* 候選清單（主串） */
+.candbtn{font:inherit;color:inherit;text-align:left;border:0;background:none;padding:0;min-height:44px;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 8px;cursor:pointer}
+.candbtn::after{content:"看清單 ›";font-size:14px;line-height:1.4;border:2px solid var(--ink);border-radius:8px;background:var(--paper);padding:2px 9px;white-space:nowrap}
+.candbtn:hover::after{background:#fff}
+#cutNote{margin-top:2px}
+.cutback{border:0;background:none;padding:6px 4px;margin:-6px 0;font-weight:700;text-decoration:underline;color:inherit}
+[data-view=cand] .panel{padding-bottom:0}
+.candsort{align-items:center;margin-bottom:2px}
+.candsort b{margin-right:2px}
+.candsort .chip span{min-height:38px;padding:5px 11px}
+#candList{margin-top:10px}
+#candList li{gap:6px;align-items:stretch;padding:6px 0}
+.candfav{flex:none;width:38px;min-height:44px;border:0;background:none;padding:0;font-size:24px;line-height:1;color:var(--ink);cursor:pointer}
+.candgo{flex:1;min-width:0;border:0;background:none;padding:4px 0;text-align:left;color:inherit;font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.candgo b{font-size:17px}
+.candgo small{line-height:1.5;margin-top:1px}
+.candgo:hover b{text-decoration:underline}
+#candList li>.btn{flex:none;align-self:center;white-space:nowrap;min-height:40px;padding:4px 9px;font-size:14px}
+#candCut{margin-top:18px}
+#candCut .bar{margin-bottom:0}
+#candCut ul{margin-top:6px}
+#candCut li .btn{flex:none;white-space:nowrap}
+#v-cand .empty{margin:12px 0 0}
+#candFoot{margin:14px 0 0}
 </style>
 <style>/* 手機介面（「改善手機介面與快速抽選」串）：地圖收合、底部抽選列、進階條件、選中打勾 */
 /* 選中的選項在右上角加勾：不佔寬度，勾選時版面不會跳動 */
@@ -1393,10 +1424,10 @@ const DETOUR = 1.3;        // 直線距離換算步行距離的倍率
 const WALK_SPEED = 80;     // 步行速度，公尺/分鐘
 const RADII = [300, 500, 800, 1000, 0];  // 0 = 不限
 const HOP_MS = 130;        // 跳動間隔
-const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 粗略價位：Google 地圖上多數人回報的每人花費，不是菜單價
+const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 概略價位：Google 地圖上多數人回報的每人花費，不是菜單價
 const OLD_PRICES = {"100 元以下": 0, "100–200 元": 0, "400 元以上": 2}; // 舊版的價位分級，換算成新的
 const BUDGETS = [80, 100, 150, 200, 300]; // 首頁的每人預算上限（元，含上限）
-const VERSION = "2026-12-30.6";
+const VERSION = "2026-12-30.7";
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
@@ -2260,7 +2291,7 @@ function render() {
   const E = wheelOrder(eligible()), n = E.length;
   drawPins(E); drawRing(); crowd();
   $("disc").style.background = discCSS(E);
-  $("ticker").textContent = n ? `${n} 家候選` : noCat() ? "選一下想吃的類別" : "沒有候選店家";
+  tick(n); // 有候選時是一顆按鈕，點了看候選清單
   $("sub").textContent = n ? (n > 1 ? "每家機率相同，按下開始轉轉看" : "只有一家，轉了也是它") : "";
   $("startLab").textContent = "起點：" + S.startType;
   $("skip").checked = S.skip;
@@ -2334,12 +2365,13 @@ function showCard(s, friend) {
   const m = walk(s), ll = p => p.lat.toFixed(6) + "," + p.lng.toFixed(6);
   const nav = `https://www.google.com/maps/dir/?api=1&origin=${ll(S.start)}&destination=${encodeURIComponent(s.mapName || ll(s))}&travelmode=walking`;
   const cap = friend ? 0 : cond().budget, bud = cap ? budgetOf(s, cap) : null; // 菜單上有符合預算的主餐時由菜單區列出，這裡只補其他情況的依據
-  const rows = [["類別", s.cat], ["價位", s.price && s.price + (s.shared ? "（Google 地圖上多數人的花費）" : "")], ["預算", bud && bud.level !== "fit" && bud.text],
+  const pi = priceInfo(s, cap); // 價格是哪一種：店內價、外送參考價、食記價、概略價位、價格待確認
+  const rows = [["類別", s.cat], ["價格", pi.htmlLong, 1], ["概略價位", pi.kind !== "range" && s.price && s.price + (s.shared ? "（Google 地圖上多數人的花費）" : "")], ["預算", bud && bud.level !== "fit" && bud.text],
     ["營業時間", todayText(s) || s.hours || "未填，出發前請先確認"], ["公休日", closedText(s)], ["備註", s.note]].filter(r => r[1]);
   const parts = EXT.card.map(f => f(s, friend) || {}), part = k => parts.map(p => p[k] || "").join("");
   $("v-result").innerHTML = `<div class="card"><span>${friend ? "朋友抽到" : "今天就吃"}</span><h2 tabindex="-1">${esc(s.name)}</h2>
     <div class="big"><div><b>${fmtM(m)}</b>步行距離（估算）</div><div><b>${mins(m)} 分鐘</b>步行時間</div></div>
-    <dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${timeHTML(r[1])}</dd>`).join("")}</dl>${part("info")}
+    <dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${r[2] ? r[1] : timeHTML(r[1])}</dd>`).join("")}</dl>${part("info")}
     <div class="row"><a class="btn main" target="_blank" rel="noopener" href="${esc(nav)}">導航過去</a><a class="btn" target="_blank" rel="noopener" href="${esc(placeUrl(s))}">看 Google 地圖</a>
     ${friend ? '<button class="btn" id="rBack" type="button">我也來抽</button>' : '<button class="btn" id="again" type="button">再抽一次</button><button class="btn" id="rBack" type="button">調整條件</button><button class="btn" id="share" type="button">分享</button>'}${part("btn")}</div>${part("more")}
     ${menuHTML(s)}${part("end")}</div>`;
@@ -2712,20 +2744,42 @@ $("exp").onclick = () => download("stores.geojson", JSON.stringify(toGeo(), null
 $("tpl").onclick = () => download("店家範本.csv", "\uFEFF店名,緯度,經度,類別,價位,公休日,適合時段,營業時間,Google地圖連結,備註\r\n範例小吃店,24.943389,121.371333,小吃,200 元以下,週一、週三,午餐、晚餐,11:00–20:00,,這列是範例，請刪除\r\n", "text/csv");
 
 /* ===== 預算（主串） =====
-   首頁選每人主餐上限。依據依序是菜單上的主餐價格（menuBudget）和粗略價位（s.price）：
-   fit 有已知主餐不超過上限；rough 沒有可用的菜單價，但粗略價位整段在上限內；over 菜單或粗略價位顯示超過；unsure 不確定。
+   首頁選每人主餐上限。依據依序是菜單上的主餐價格（menuBudget）和概略價位（s.price）：
+   fit 有已知主餐不超過上限；rough 沒有可用的菜單價，但概略價位整段在上限內；over 菜單或概略價位顯示超過；unsure 不確定。
    fit 和 rough 入選，unsure 要勾「價格不確定的店也抽」才入選，over 排除 */
+const PRICE_KIND = {in: "店內價", ue: "外送參考價", post: "食記價", range: "概略價位", none: "價格待確認"}; // 價格種類的標示，budgetOf 和 priceInfo 共用
 function budgetOf(s, cap) {
   const m = menuBudget(s, cap), i = PRICES.indexOf(s.price), lo = i * 200, hi = i === 3 ? Infinity : lo + 200;
-  const src = {in: "店內", ue: "外送價", post: "食記提到"}[m.kind] || "";
-  if (m.level === "fit") return {...m, text: m.kind === "ue" ? `外送價 ${m.min} 元起，店內通常更便宜` : `${src} ${m.min} 元起`};
+  const src = (PRICE_KIND[m.kind] || "") + (m.other ? "（別家分店）" : "");
+  if (m.level === "fit") return {...m, text: m.kind === "ue" ? `${src} ${m.min} 元起，店內通常更便宜` : `${src} ${m.min} 元起`};
   if (m.level === "over") return {...m, text: `${src}最便宜的主餐 ${m.min} 元，超過預算`};
   const base = {kind: i < 0 ? m.kind : "range", min: m.min || 0, mains: []};
-  if (i >= 0 && hi <= cap) return {...base, level: "rough", text: "依粗略價位算符合，沒有菜單價可以核對"};
-  if (i >= 0 && lo > cap) return {...base, level: "over", text: "粗略價位超過預算"}; // 下限剛好等於上限時算不確定，因為預算含上限
+  if (i >= 0 && hi <= cap) return {...base, level: "rough", text: "依概略價位算符合，沒有菜單價可以核對"};
+  if (i >= 0 && lo > cap) return {...base, level: "over", text: "概略價位超過預算"}; // 下限剛好等於上限時算不確定，因為預算含上限
   return {...base, kind: m.level === "unsure" ? m.kind : base.kind, level: "unsure",
-    text: m.level === "unsure" ? (m.kind === "ue" ? `只查到外送價 ${m.min} 元起，店內價不確定` : `查到的主餐最便宜 ${m.min} 元，不確定有沒有更便宜的`)
-      : i >= 0 ? `只有粗略價位，不確定有沒有 ${cap} 元內的主餐` : "沒有價格資料，不確定"};
+    text: m.level === "unsure" ? (m.kind === "ue" ? `只查到外送參考價 ${m.min} 元起，店內價待確認` : `查到的主餐最便宜 ${m.min} 元，不確定有沒有更便宜的`)
+      : i >= 0 ? `只有概略價位，不確定有沒有 ${cap} 元內的主餐` : "價格待確認，還沒查到可靠的價格"};
+}
+/* 這家店的價格是哪一種，候選清單和結果卡共用同一套標示。
+   對方要分清楚的是店內價、外送參考價、概略價位、價格待確認；食記裡寫的店內價沒有向店家確認，另外標成食記價。
+   順序和 budgetOf 一樣：先看這家店自己、沒過期的主餐價格（menuBudget），再看概略價位，都沒有就是價格待確認。
+   別家分店或過期的價格只當參考（menuRef），寫在後面，不改變標示，也不拿來比預算。
+   text 給候選清單用，long 給結果卡用（多一句概略價位的來源）；n 是排序用的主餐價格（有預算時是預算內最便宜的那道），沒有菜單價就是 null */
+function priceInfo(s, cap = 0) {
+  const m = menuBudget(s, cap), i = PRICES.indexOf(s.price), ref = typeof menuRef === "function" ? menuRef(s) : null;
+  let kind, text, long, n = null;
+  if (m.min !== null && PRICE_KIND[m.kind]) {
+    const d = m.mains[0]; kind = m.kind; n = d ? d.price : m.min;
+    text = long = d ? `${d.name} ${d.price} 元起` : `最便宜的主餐 ${m.min} 元` + (m.level === "over" ? "" : kind === "ue" ? "，店內價待確認" : "，可能有更便宜的");
+  } else {
+    kind = i >= 0 ? "range" : "none";
+    const yr = String(ref?.at || "").slice(0, 4), what = !ref ? "" : ref.stale ? (yr ? `${yr} 年舊價` : "沒有日期的舊價") : {in: "店內價", ue: "外送價", post: "食記價"}[ref.src] || "價格";
+    const hint = ref ? `${ref.other ? (ref.stale ? "別家分店的 " : "別家分店") : ""}${what} ${ref.min} 元起，只供參考` : "";
+    text = [i >= 0 ? s.price : "", hint].filter(Boolean).join("；"); // 清單用短的
+    long = [i >= 0 ? s.price + (s.shared ? "（Google 地圖上多數人的花費，不是菜單價）" : "") : "還沒查到可靠的價格", hint].filter(Boolean).join("；");
+  }
+  const tag = PRICE_KIND[kind] + (kind === m.kind && m.other ? "・別家分店" : ""), chip = `<i class="ptag ${kind}">${tag}</i>`;
+  return {kind, tag, text, long, n, html: chip + esc(text), htmlLong: chip + esc(long)};
 }
 function budgetPass(s, c) { const lv = budgetOf(s, c.budget).level; return lv === "fit" || lv === "rough" || lv === "unsure" && !!c.budgetLoose; }
 function renderBudget() {
@@ -3422,6 +3476,118 @@ $("gAdd").onclick = () => openGroup(S.group.people.length);
 $("gEnd").onclick = endGroup;
 $("gGo").onclick = () => { passed = []; start(); };
 /* ===== 情境與多人結束 ===== */
+
+/* ===== 候選清單（主串）=====
+   點首頁的「N 家候選」看這一輪會抽的店。清單就是 render() 算出來的那一份候選（wheelOrder(eligible())），和轉盤、底部的「抽一家」用的是同一份，
+   所以多人聚餐、今天略過、長期排除、價格不確定的設定都一樣，家數也一定相同。
+   「先不抽」只管這一輪：記在記憶體裡的 cut，不存檔，不動收藏、今天略過和長期排除；重新整理，或隔了 CUT_HOURS 小時沒再動，就自動放回。
+   從清單點店名是直接看那家店的結果卡：不算抽到（不進 S.hist），也不算吃過，要按卡片上的「就吃這家」才會記。這裡沒有編輯或刪除店家的功能，那些在店家管理。 */
+const CUT_HOURS = 3;
+let cut = [], cutAt = 0; // 這一輪先不抽的店家 id、最後一次按「先不抽」的時間
+EXT.filter.push((s, c) => c.noCut || !cut.includes(s.id)); // 要算「放回來有幾家」時用 eligible({noCut: true})
+EXT.sync.push(() => { // 每次重畫前：隔太久的放回來，已經不在店家清單裡的拿掉
+  if (!cut.length) return;
+  cut = Date.now() - cutAt > CUT_HOURS * 36e5 ? [] : cut.filter(id => S.stores.some(s => s.id === id));
+});
+EXT.move.push((a, b) => { cut = cut.map(i => i === a ? b : i); });
+const cutHeld = () => cut.length ? eligible({noCut: true}).filter(s => cut.includes(s.id)) : []; // 放回來就會變成候選的那幾家
+function candBack(ids) { cut = ids ? cut.filter(id => !ids.includes(id)) : []; render(); } // 放回來；不給 ids 就全部放回
+
+/* 首頁轉盤旁的候選數。有候選時是一顆按鈕；抽選中這裡會換成跑馬燈的店名（hop），抽完重畫時再放回來 */
+function tick(n) {
+  const t = $("ticker");
+  if (!n) { t.textContent = noCat() ? "選一下想吃的類別" : "沒有候選店家"; return; }
+  let b = t.firstElementChild;
+  if (!b) { t.textContent = ""; b = document.createElement("button"); b.type = "button"; b.className = "candbtn"; b.onclick = () => candOpen(); t.append(b); }
+  b.textContent = `${n} 家候選`; b.setAttribute("aria-label", `${n} 家候選，看候選清單`);
+}
+$("sub").insertAdjacentHTML("afterend", '<p class="sub lock" id="cutNote" hidden></p>'); // 首頁說明有幾家這一輪先不抽，家數才對得起來
+
+addView("cand", `<div class="bar"><h2 id="candTitle" tabindex="-1"></h2><button class="btn" id="candBack" type="button">回到抽選</button></div>
+  <div class="row candsort" id="candSort" role="radiogroup" aria-label="排序"></div>
+  <ul id="candList"></ul>
+  <div id="candCut" hidden></div>
+  <p class="sub" id="candFoot">和轉盤抽的是同一份名單。點店名可以直接看那家店，看了不算吃過，要按「就吃這家」才會記下來。「先不抽」只在這一輪有效，不會動到收藏和排除名單。</p>
+  <div class="drawbar"><button class="btn main" id="candDraw" type="button"></button></div>`);
+const CAND_SORTS = [["near", "距離"], ["price", "主餐價格"], ["fav", "收藏優先"]];
+const candKey = () => CAND_SORTS.some(x => x[0] === S.candSort) ? S.candSort : "near";
+$("candSort").innerHTML = "<b>排序</b>" + CAND_SORTS.map(([k, t]) => `<label class="chip"><input type="radio" name="candSort" value="${k}"><span>${t}</span></label>`).join("");
+$("candSort").onchange = e => { S.candSort = e.target.value; save(); candRender(); };
+
+let candTop = 0, candFrom = false; // 離開清單時捲到哪裡；candFrom 只在 candPick 呼叫 showCard 的那一下是 true
+function candOpen(back) { // back：從結果卡回來，回到原本捲到的位置，地圖也回到全部候選
+  if (phase !== "idle") return;
+  setMode(null); map.closePopup(); view("cand"); render(); // render 會把同一份候選交給 candRender
+  if (back === true) { fitAll(false); $("panel").scrollTop = candTop; }
+  $("candTitle").focus({preventScroll: true});
+}
+/* 畫清單。E 是 render() 算好的候選；自己重畫（換排序）時才重新算一次，算法相同 */
+function candRender(E = wheelOrder(eligible())) {
+  const cap = cond().budget, key = candKey(), n = E.length;
+  const rows = E.map(s => ({s, m: walk(s), p: priceInfo(s, cap), fav: recIsFav(s.id)}));
+  const near = (a, b) => a.m - b.m || a.s.name.localeCompare(b.s.name, "zh-Hant");
+  const rank = r => r.p.n ?? (r.p.kind === "range" ? 1e5 + PRICES.indexOf(r.s.price) : 1e6); // 沒有主餐價格的排後面：先概略價位，最後是價格待確認
+  rows.sort(key === "price" ? (a, b) => rank(a) - rank(b) || near(a, b) : key === "fav" ? (a, b) => b.fav - a.fav || near(a, b) : near);
+  $("candTitle").textContent = `${n} 家候選`;
+  $("candSort").querySelectorAll("input").forEach(i => i.checked = i.value === key);
+  $("candList").innerHTML = rows.map(({s, m, p, fav}) => `<li data-id="${esc(s.id)}">
+    <button class="candfav" type="button" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? "取消收藏" : "收藏"} ${esc(s.name)}">${fav ? "★" : "☆"}</button>
+    <button class="candgo" type="button" data-act="go"><b>${esc(s.name)}</b><small>步行約 ${fmtM(m)}・${mins(m)} 分鐘・${esc(catOf(s))}</small><small>${p.html}</small></button>
+    <button class="btn" type="button" data-act="cut" aria-label="這一輪先不抽 ${esc(s.name)}">先不抽</button></li>`).join("")
+    || `<li><p class="empty">${cutHeld().length ? "候選都先不抽了，放回幾家才有得抽。" : "目前沒有候選店家，回到抽選調整條件。"}</p></li>`;
+  const out = cut.map(id => S.stores.find(s => s.id === id)).filter(Boolean), box = $("candCut");
+  box.hidden = !out.length;
+  box.innerHTML = out.length ? `<div class="bar"><b>這一輪先不抽（${out.length} 家）</b><button class="btn" type="button" data-act="all">全部放回</button></div>
+    <ul>${out.map(s => `<li data-id="${esc(s.id)}"><div><b>${esc(s.name)}</b><small>步行約 ${fmtM(walk(s))}・${esc(catOf(s))}</small></div><button class="btn" type="button" data-act="back" aria-label="放回 ${esc(s.name)}">放回</button></li>`).join("")}</ul>` : "";
+  const d = $("candDraw"); d.disabled = !n; d.classList.toggle("main", n > 0); d.textContent = n ? `抽一家・${n} 家候選` : "沒有候選店家";
+}
+/* 直接選這家：打開它的結果卡。不經過抽選，所以不記在「最近抽過」，也不算吃過 */
+function candPick(s) {
+  candTop = $("panel").scrollTop; candFrom = true; fast = true; // 之後在卡片上按「再抽一次」用一鍵抽選
+  try { showCard(s); } finally { candFrom = false; }
+  document.body.classList.add("won"); mark(s);
+  const tag = $("v-result").querySelector(".card > span"); if (tag) tag.textContent = "從候選清單選的";
+}
+EXT.card.push((s, friend) => candFrom && !friend ? {btn: '<button class="btn" id="toCand" type="button">回候選清單</button>'} : {});
+EXT.cardBind.push((s, friend, root) => {
+  const b = root.querySelector("#toCand"); if (!b) return;
+  root.querySelector("#again")?.before(b); // 排在「再抽一次」前面
+  b.onclick = () => candOpen(true);
+});
+$("v-cand").addEventListener("click", e => {
+  const b = e.target.closest?.("[data-act]"); if (!b || phase !== "idle") return;
+  const act = b.dataset.act, li = b.closest("li[data-id]"), s = li && S.stores.find(x => x.id === li.dataset.id);
+  if (act === "all") { candBack(); $("candTitle").focus({preventScroll: true}); return; }
+  if (!s) return;
+  if (act === "go") return candPick(s);
+  if (act === "fav") { // 只改這一顆星星，清單不重排，免得剛按的那一列跳走；下次打開或換排序時才照新的收藏排
+    const on = !recIsFav(s.id); recSet("favs", s, on); save(); recPaint();
+    b.textContent = on ? "★" : "☆"; b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", `${on ? "取消收藏" : "收藏"} ${s.name}`);
+    return;
+  }
+  const at = [...li.parentNode.children].indexOf(li), list = li.parentNode.id; // 重畫後把焦點放回同一個位置
+  if (act === "cut") {
+    if (!cut.includes(s.id)) cut.push(s.id); cutAt = Date.now(); render();
+    toast(`這一輪先不抽「${s.name}」`, "復原", () => candBack([s.id]));
+  } else if (act === "back") candBack([s.id]);
+  const rows = list === "candList" ? $("candList").querySelectorAll("li[data-id]") : $("candCut").querySelectorAll("li[data-id]");
+  (rows[Math.min(at, rows.length - 1)]?.querySelector(`[data-act=${act}]`) || $("candTitle")).focus({preventScroll: true});
+});
+$("candBack").onclick = () => { view("draw"); render(); };
+$("candDraw").onclick = () => { if (phase === "idle") { passed = []; start(true); } }; // 和首頁底部的「抽一家」一樣
+/* 每次 render() 之後：清單開著就用同一份候選重畫；首頁的說明跟著更新 */
+EXT.render.push(E => {
+  if (document.body.dataset.view === "cand") candRender(E);
+  const n = cut.length, note = $("cutNote"); note.hidden = !n;
+  if (n) { note.innerHTML = `這一輪先不抽 ${n} 家・<button class="cutback" type="button">放回</button>`; note.lastChild.onclick = () => candBack(); }
+  /* 候選被「先不抽」清空時，零候選的提示改成說明原因，放回的按鈕排最前面 */
+  const box = $("none"); if (E.length || box.hidden) return;
+  const held = cutHeld().length; if (!held) return;
+  const p = box.querySelector("p"), mine = [...box.querySelectorAll("button")].find(x => x.textContent.startsWith("放回這一輪先不抽的"));
+  if (p && held === eligible({noCut: true}).length) p.textContent = `符合條件的 ${held} 家，這一輪都先不抽了。`;
+  if (mine) mine.parentNode.prepend(mine);
+});
+EXT.none.push(() => { const n = cutHeld().length; return n ? [[`放回這一輪先不抽的 ${n} 家`, () => candBack()]] : []; });
 
 /* ===== 啟動 ===== */
 setBase(S.base); loadShared(); openShared(); // loadShared 會先併入最新的內建店家再畫第一次畫面，舊資料裡的篩選條件才不會被當成不存在而清掉
