@@ -1383,7 +1383,7 @@ const HOP_MS = 130;        // 跳動間隔
 const PRICES = ["200 元以下", "200–400 元", "400–600 元", "600 元以上"]; // 粗略價位：Google 地圖上多數人回報的每人花費，不是菜單價
 const OLD_PRICES = {"100 元以下": 0, "100–200 元": 0, "400 元以上": 2}; // 舊版的價位分級，換算成新的
 const BUDGETS = [80, 100, 150, 200, 300]; // 首頁的每人預算上限（元，含上限）
-const VERSION = "2026-12-24.6";
+const VERSION = "2026-12-30.1";
 const MEALS = ["早餐", "午餐", "晚餐"];
 const MEAL_TIME = [["06:00", "10:30"], ["11:00", "14:00"], ["17:00", "20:30"]]; // 手動選時段時，用來比對營業時間
 const LUNCH_FROM = "10:30", DINNER_FROM = "15:00", BREAKFAST_FROM = "05:00", LATE_FROM = "21:00"; // 「依現在時間」的時段分界，LATE_FROM 到早餐前算宵夜
@@ -1892,10 +1892,15 @@ function readHours(text) {
   return {days: days.length ? days : null, open: open.length ? open : /休|不營業/.test(rest) ? [] : null};
 }
 /* 某一天的營業時段；公休回傳 []，沒填或看不懂回傳 null，當作不確定 */
+const HOURS_PARTS = new Map(); // 同一段營業時間文字只解讀一次；每次篩選都會把每家店問過一輪，結果只讀不改
+const hoursParts = text => {
+  let p = HOURS_PARTS.get(text);
+  if (!p) HOURS_PARTS.set(text, p = text.replace(/(休[息假]?日?)[\s,，、]+|(\d|小時|休[息假]?)[\s,，、/（(]*(?=平日|假日|例假日|國定假日|[週周]|星期|禮拜)/g, "$1$2；").split(/[；;\n]/).map(readHours));
+  return p;
+};
 function openOn(s, day) {
   if (s.closed.includes(day)) return [];
-  const parts = s.hours.replace(/(休[息假]?日?)[\s,，、]+|(\d|小時|休[息假]?)[\s,，、/（(]*(?=平日|假日|例假日|國定假日|[週周]|星期|禮拜)/g, "$1$2；").split(/[；;\n]/).map(readHours);
-  const own = parts.filter(p => p.days?.includes(day)), ok = parts.filter(p => p.open);
+  const parts = hoursParts(s.hours), own = parts.filter(p => p.days?.includes(day)), ok = parts.filter(p => p.open);
   if (!ok.length || own.some(p => !p.open)) return null;
   return (own.length ? own : ok.filter(p => !p.days)).flatMap(p => p.open); // 有寫星期但沒寫到這天，就是沒開
 }
@@ -2000,18 +2005,30 @@ const el = id => pins.get(id)?.getElement()?.firstChild;
 
 const placeUrl = s => s.url || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.mapName || s.lat.toFixed(6) + "," + s.lng.toFixed(6));
 
+/* 圖釘留著重複用：條件變了只改樣式和顏色，新出現的店才建立，不在畫面上的才拿掉。
+   以前每次都把全部圖釘拆掉重做，點一下條件就要重建兩百個 */
 function drawPins(elig) {
-  map.closePopup(); pins.forEach(p => p.remove()); pins.clear();
-  const paint = painter(elig);
+  map.closePopup();
+  const paint = painter(elig), at = new Map(elig.map((s, i) => [s, i])), keep = new Set();
   for (const s of S.stores) {
-    const i = elig.indexOf(s);
+    const i = at.has(s) ? at.get(s) : -1;
     if (i < 0 && S.onlyFit) continue; // 只看符合的店
-    const p = L.marker([s.lat, s.lng], {title: s.name, icon: L.divIcon({className: "", iconSize: [34, 34],
-      html: `<div class="pin ${i < 0 ? "off" : ""}" style="background:${i < 0 ? "" : paint(s, i)}">${esc([...(s.cat || s.name)][0])}</div>`})});
-    p.on("click", e => el(s.id)?.classList.contains("on") ? openStore(s) : pickAt(e.originalEvent));
-    p.on("keypress", e => { if (e.originalEvent.key === "Enter") openStore(s); });
-    p.addTo(map); pins.set(s.id, p);
+    const ch = [...(s.cat || s.name)][0], key = s.lat + "," + s.lng + "\n" + s.name + "\n" + ch;
+    let p = pins.get(s.id);
+    if (p && (p.store !== s || p.key !== key)) { p.remove(); p = null; } // 店家資料換了一份，或位置、店名、圖釘上的字變了：這一個重做
+    if (!p) {
+      p = L.marker([s.lat, s.lng], {title: s.name, icon: L.divIcon({className: "", iconSize: [34, 34], html: `<div class="pin">${esc(ch)}</div>`})});
+      p.on("click", e => el(s.id)?.classList.contains("on") ? openStore(s) : pickAt(e.originalEvent));
+      p.on("keypress", e => { if (e.originalEvent.key === "Enter") openStore(s); });
+      p.store = s; p.key = key; p.bg = ""; p.addTo(map); pins.set(s.id, p);
+    }
+    keep.add(s.id);
+    const d = p.getElement().firstChild, cls = i < 0 ? "pin off" : "pin", bg = i < 0 ? "" : paint(s, i);
+    if (d.className !== cls) d.className = cls; // 抽選時加上的 on 也在這裡清掉
+    if (p.bg !== bg) { d.style.background = bg; p.bg = bg; }
+    if (p.options.zIndexOffset) p.setZIndexOffset(0);
   }
+  for (const [id, p] of pins) if (!keep.has(id)) { p.remove(); pins.delete(id); }
 }
 const popup = (at, node) => L.popup({offset: [0, map.getContainer().classList.contains("many") ? -2 : -11], autoPanPaddingTopLeft: [10, 60], maxHeight: Math.max(150, map.getSize().y - 130)}).setLatLng(at).setContent(node).openOn(map);
 function openStore(s) {
